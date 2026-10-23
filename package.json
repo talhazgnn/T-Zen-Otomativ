@@ -1,0 +1,12 @@
+{
+  "name": "oto-servis-vanilla",
+  "version": "1.0.0",
+  "description": "HTML, CSS, Saf JS ve SQLite ile Oto Servis Yönetim Sistemi",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2"
+  }
+}

@@ -1,0 +1,642 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TüZen | Oto Servis & Hasar Yönetim Sistemi</title>
+  <link rel="stylesheet" href="style.css?v=6">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+</head>
+<body>
+
+  <!-- ANA YAPI: SOL MENÜ (SIDEBAR) VE İÇERİK (MAIN) -->
+  <div class="app-layout">
+    
+    <!-- SOL MENÜ (SIDEBAR) -->
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <div class="brand-logo-wrap">
+          <img src="logo.png" alt="TüZen Logo" class="brand-img">
+        </div>
+        <div class="brand-info">
+          <h2>TüZen</h2>
+          <span>Oto Servis & Ekspertiz</span>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav">
+        <a href="#dashboard" class="nav-item active" onclick="switchView('dashboard', event)">
+          <span class="nav-text">Genel Bakış</span>
+        </a>
+        <a href="#vehicles" class="nav-item" onclick="switchView('vehicles', event)">
+          <span class="nav-text">Araç Yönetimi</span>
+          <span class="badge badge-counter" id="nav-vehicle-count">0</span>
+        </a>
+        <a href="#customers" class="nav-item" onclick="switchView('customers', event)">
+          <span class="nav-text">Kişiler</span>
+          <span class="badge badge-counter" id="nav-customer-count">0</span>
+        </a>
+        <a href="#history" class="nav-item" onclick="switchView('history', event)">
+          <span class="nav-text">Tamir & Bakım Geçmişi</span>
+          <span class="badge badge-counter" id="nav-history-count">0</span>
+        </a>
+      </nav>
+
+      <!-- ATÖLYE CANLI DURUM KARTI -->
+      <div class="workshop-card">
+        <div class="workshop-header">
+          <strong>Atölye Doluluk</strong>
+          <span class="live-dot">CANLI</span>
+        </div>
+        <div class="workshop-stat">
+          <span style="color: var(--color-success); font-weight: 600;">Müsait (Teslime Hazır):</span>
+          <strong id="side-stat-available">0</strong>
+        </div>
+        <div class="workshop-stat">
+          <span style="color: var(--color-warning); font-weight: 600;">Bakımda / Atölyede:</span>
+          <strong id="side-stat-maintenance">0</strong>
+        </div>
+        <div class="workshop-stat">
+          <span style="color: var(--color-danger); font-weight: 600;">Ağır Hasarlı:</span>
+          <strong id="side-stat-damaged">0</strong>
+        </div>
+      </div>
+
+      <!-- ALT KULLANICI PROFİLİ (SOL ALTTAN TEMA BUTONU KALDIRILDI) -->
+      <div class="sidebar-footer">
+        <div class="user-profile">
+          <div class="avatar">TZ</div>
+          <div class="user-text">
+            <strong>Servis Yetkilisi</strong>
+            <span>Yönetim Paneli</span>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- SAĞ ANA İÇERİK ALANI -->
+    <main class="main-content">
+      
+      <!-- ÜST BİLGİ ÇUBUĞU (HEADER) -->
+      <header class="top-header">
+        <div class="header-left">
+          <h2 class="header-page-title" id="header-page-title">Genel Bakış</h2>
+        </div>
+        <div class="header-right">
+          <!-- KAYDIRMALI SİYAH / BEYAZ TEMA DÜĞMESİ (EMOJİLER BUTONUN İÇİNDE) -->
+          <label class="theme-toggle-btn" title="Tema Değiştir (Açık / Koyu)">
+            <input type="checkbox" id="theme-toggle-checkbox" onchange="toggleTheme()">
+            <span class="toggle-track">
+              <span class="track-icon track-sun">☀️</span>
+              <span class="track-icon track-moon">🌙</span>
+              <span class="toggle-thumb"></span>
+            </span>
+          </label>
+          <button class="btn btn-primary" onclick="openAddModal()">
+            + Araç Ekle
+          </button>
+        </div>
+      </header>
+
+      <!-- İÇERİK ALANI -->
+      <div class="content-container">
+
+        <!-- 1. GÖRÜNÜM: GENEL BAKIŞ (DASHBOARD) -->
+        <div id="view-dashboard" class="app-view">
+          <!-- AKILLI HASAR BİLGİLENDİRME KUTUSU -->
+          <div class="info-banner">
+            <div class="info-icon">⚡</div>
+            <div class="info-text">
+              <strong>Otomatik Hasar Onarım Senkronizasyonu: </strong>
+              Bakımda veya hasarlı olan bir aracı <span class="highlight-green">"Müsait"</span> durumuna getirdiğinizde, sistemdeki tüm aktif hasar kayıtları otomatik olarak <strong>"Onarıldı"</strong> yapılır ve servis geçmişine teslim onayı işlenir.
+            </div>
+          </div>
+
+          <!-- 4'LÜ İSTATİSTİK KARTLARI -->
+          <div class="stats-grid">
+            <div class="stat-card">
+              <div class="stat-header">
+                <span>Toplam Kayıtlı Araç</span>
+                <div class="stat-icon bg-blue">🚗</div>
+              </div>
+              <div class="stat-value" id="kpi-total">0</div>
+              <div class="stat-desc">Atölye kayıt portföyü</div>
+            </div>
+
+            <div class="stat-card">
+              <div class="stat-header">
+                <span>Bakımda / Atölyede</span>
+                <div class="stat-icon bg-amber">🔧</div>
+              </div>
+              <div class="stat-value text-amber" id="kpi-maintenance">0</div>
+              <div class="stat-desc">Mekanik ve periyodik işlemde</div>
+            </div>
+
+            <div class="stat-card">
+              <div class="stat-header">
+                <span>Ağır Hasarlı Araçlar</span>
+                <div class="stat-icon bg-rose">⚠️</div>
+              </div>
+              <div class="stat-value text-rose" id="kpi-damaged">0</div>
+              <div class="stat-desc" id="kpi-active-damages">0 aktif hasar kaydı</div>
+            </div>
+
+            <div class="stat-card">
+              <div class="stat-header">
+                <span>Teslime Hazır (Müsait)</span>
+                <div class="stat-icon bg-emerald">✅</div>
+              </div>
+              <div class="stat-value text-emerald" id="kpi-available">0</div>
+              <div class="stat-desc">Hasarları onarılmış & hazır</div>
+            </div>
+          </div>
+
+          <!-- DASHBOARD ÖZET KARTLARI: SON HASARLAR & SON BAKIMLAR -->
+          <div class="summary-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px;">
+            <!-- Aktif Hasarlar Listesi -->
+            <div class="table-card" style="padding: 18px;">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; border-bottom: 1px solid var(--border-color); padding-bottom: 10px;">
+                <h4 style="font-size: 14px; font-weight: 700;">⚠️ Atölyedeki Aktif Hasarlar</h4>
+                <button class="btn btn-sm btn-outline" onclick="switchView('vehicles', event)">Tümünü Gör</button>
+              </div>
+              <div id="dashboard-damages-list" style="display: flex; flex-direction: column; gap: 8px;">
+                <!-- Dinamik doldurulur -->
+              </div>
+            </div>
+
+            <!-- Son Servis Hareketleri -->
+            <div class="table-card" style="padding: 18px;">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; border-bottom: 1px solid var(--border-color); padding-bottom: 10px;">
+                <h4 style="font-size: 14px; font-weight: 700;">🔧 Son Onarım & Servisler</h4>
+                <button class="btn btn-sm btn-outline" onclick="switchView('vehicles', event)">Tümünü Gör</button>
+              </div>
+              <div id="dashboard-services-list" style="display: flex; flex-direction: column; gap: 8px;">
+                <!-- Dinamik doldurulur -->
+              </div>
+            </div>
+          </div>
+
+          <!-- Araç Yönetimine Geçiş Çağrısı -->
+          <div style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 14px; padding: 20px; display: flex; justify-content: space-between; align-items: center; box-shadow: var(--shadow-sm);">
+            <div>
+              <h3 style="font-size: 15px; font-weight: 700; margin-bottom: 4px;">Tüm Araç Portföyünü Yönetin</h3>
+              <p style="font-size: 12px; color: var(--text-secondary);">34 aracın plaka, durum, hasar ve müşteri kayıtlarını tek tabloda listeleyin ve filtreleyin.</p>
+            </div>
+            <button class="btn btn-primary" onclick="switchView('vehicles', event)">
+              🚗 Araç Yönetimine Git →
+            </button>
+          </div>
+        </div>
+
+        <!-- 2. GÖRÜNÜM: ARAÇ YÖNETİMİ (VEHICLES) -->
+        <div id="view-vehicles" class="app-view" style="display: none; flex-direction: column; gap: 20px;">
+          <!-- Sayfa Başlığı ve Buton -->
+          <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+            <div>
+              <h2 style="font-size: 20px; font-weight: 800; letter-spacing: -0.5px;">Araç Yönetimi & Servis Portföyü</h2>
+              <p style="font-size: 12px; color: var(--text-secondary); margin-top: 2px;">
+                Kayıtlı tüm araçların durumunu değiştirin, hasar onarımlarını inceleyin veya yeni araç ekleyin
+              </p>
+            </div>
+            <button class="btn btn-primary" onclick="openAddModal()">
+              + Yeni Araç Girişi
+            </button>
+          </div>
+
+          <!-- ARAMA VE FİLTRELEME ÇUBUĞU -->
+          <div class="filter-card">
+            <div class="search-box">
+              <span class="search-icon">🔍</span>
+              <input 
+                type="text" 
+                id="search-input" 
+                placeholder="Plaka, marka, model, il kodu (34, 06, vb.) veya müşteri adı ara..." 
+                oninput="handleSearch()"
+              >
+            </div>
+
+            <div class="filter-tabs">
+              <button class="filter-tab active" data-filter="ALL" onclick="setFilter('ALL')">
+                Tümü (<span id="count-all">0</span>)
+              </button>
+              <button class="filter-tab" data-filter="Musait" onclick="setFilter('Musait')">
+                Müsait (<span id="count-musait">0</span>)
+              </button>
+              <button class="filter-tab" data-filter="Bakimda" onclick="setFilter('Bakimda')">
+                Bakımda (<span id="count-bakimda">0</span>)
+              </button>
+              <button class="filter-tab" data-filter="Agir Hasarli" onclick="setFilter('Agir Hasarli')">
+                Ağır Hasarlı (<span id="count-agir">0</span>)
+              </button>
+            </div>
+          </div>
+
+          <!-- ARAÇLAR TABLOSU -->
+          <div class="table-card">
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Plaka</th>
+                    <th>Araç & Model</th>
+                    <th>Müşteri</th>
+                    <th>Hasar Durumu</th>
+                    <th>Mevcut Durum (Değiştirilebilir)</th>
+                    <th style="text-align: right;">İşlemler</th>
+                  </tr>
+                </thead>
+                <tbody id="vehicles-tbody">
+                  <!-- Javascript dinamik olarak burayı dolduracak -->
+                  <tr>
+                    <td colspan="6" style="text-align: center; padding: 40px; color: var(--text-secondary);">
+                      Veriler yükleniyor...
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. GÖRÜNÜM: KİŞİLER (CUSTOMERS & VEHICLES) -->
+        <div id="view-customers" class="app-view" style="display: none; flex-direction: column; gap: 20px;">
+          <!-- Sayfa Başlığı ve Özet Bilgi -->
+          <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+            <div>
+              <h2 style="font-size: 20px; font-weight: 800; letter-spacing: -0.5px;">Kişiler & Müşteri Portföyü</h2>
+              <p style="font-size: 12px; color: var(--text-secondary); margin-top: 2px;">
+                Kayıtlı araç sahipleri ve kişilerin üzerine kayıtlı tüm araçların güncel servis durumları
+              </p>
+            </div>
+            <div style="display: flex; gap: 10px; align-items: center;">
+              <span class="badge" style="padding: 7px 14px; font-size: 13px; font-weight: 700; background: var(--bg-card); border: 1px solid var(--border-color); color: var(--text-primary); border-radius: 10px;">
+                Kayıtlı Kişi: <strong id="cust-stat-total" style="color: var(--accent-blue); margin-left: 4px;">0</strong>
+              </span>
+            </div>
+          </div>
+
+          <!-- KİŞİ ARAMA VE FİLTRELEME ÇUBUĞU -->
+          <div class="filter-card">
+            <div class="search-box">
+              <span class="search-icon">🔍</span>
+              <input 
+                type="text" 
+                id="customer-search-input" 
+                placeholder="Müşteri adı veya telefon numarası ara..." 
+                oninput="handleCustomerSearch()"
+              >
+            </div>
+
+            <div class="filter-tabs">
+              <button class="filter-tab active" data-cust-filter="ALL" onclick="setCustomerFilter('ALL')">
+                Tüm Kişiler (<span id="cust-count-all">0</span>)
+              </button>
+              <button class="filter-tab" data-cust-filter="WITH_ACTIVE" onclick="setCustomerFilter('WITH_ACTIVE')">
+                Atölyede / Bakımda Aracı Olanlar (<span id="cust-count-active">0</span>)
+              </button>
+              <button class="filter-tab" data-cust-filter="MULTI" onclick="setCustomerFilter('MULTI')">
+                Çoklu Araç Sahipleri (<span id="cust-count-multi">0</span>)
+              </button>
+            </div>
+          </div>
+
+          <!-- KİŞİLER VE ARAÇLARI KARTLARI IZGARASI -->
+          <div id="customers-grid" class="customers-grid">
+            <!-- JavaScript dinamik olarak burayı dolduracak -->
+          </div>
+        </div>
+
+        <!-- 4. GÖRÜNÜM: SERVİS & TAMİR GEÇMİŞİ (HISTORY) -->
+        <div id="view-history" class="app-view" style="display: none; flex-direction: column; gap: 20px;">
+          <!-- Sayfa Başlığı -->
+          <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+            <div>
+              <h2 style="font-size: 20px; font-weight: 800; letter-spacing: -0.5px;">Geçmiş Araba Tamirleri & Servis Kayıtları</h2>
+              <p style="font-size: 12px; color: var(--text-secondary); margin-top: 2px;">
+                Tüm araçlara ait tamamlanan ve devam eden servis, bakım ve mekanik tamirat hareketleri
+              </p>
+            </div>
+            <div style="display: flex; gap: 10px; align-items: center;">
+              <span class="badge" style="padding: 7px 14px; font-size: 13px; font-weight: 700; background: var(--bg-card); border: 1px solid var(--border-color); color: var(--text-primary); border-radius: 10px;">
+                Kayıtlı İşlem: <strong id="hist-stat-total" style="color: var(--accent-blue); margin-left: 4px;">0</strong>
+              </span>
+            </div>
+          </div>
+
+          <!-- ARAMA VE FİLTRELEME ÇUBUĞU -->
+          <div class="filter-card">
+            <div class="search-box">
+              <span class="search-icon">🔍</span>
+              <input 
+                type="text" 
+                id="history-search-input" 
+                placeholder="Plaka, marka, model, işlem adı (örn: 300.000km, bakım) veya usta ara..." 
+                oninput="handleHistorySearch()"
+              >
+            </div>
+
+            <div class="filter-tabs">
+              <button class="filter-tab active" data-hist-filter="ALL" onclick="setHistoryFilter('ALL')">
+                Tüm Tamirler (<span id="hist-count-all">0</span>)
+              </button>
+              <button class="filter-tab" data-hist-filter="Tamamlandı" onclick="setHistoryFilter('Tamamlandı')">
+                Tamamlananlar (<span id="hist-count-completed">0</span>)
+              </button>
+              <button class="filter-tab" data-hist-filter="Devam Ediyor" onclick="setHistoryFilter('Devam Ediyor')">
+                Devam Edenler (<span id="hist-count-ongoing">0</span>)
+              </button>
+            </div>
+          </div>
+
+          <!-- GEÇMİŞ TAMİRLER TABLOSU -->
+          <div class="table-card">
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Tarih</th>
+                    <th>Plaka</th>
+                    <th>Araç & Müşteri</th>
+                    <th>Yapılan İşlem / Bakım</th>
+                    <th>Maliyet</th>
+                    <th>Durum</th>
+                    <th>Açıklama / Değişen Parçalar</th>
+                    <th>Teknisyen</th>
+                    <th style="text-align: right;">İşlem</th>
+                  </tr>
+                </thead>
+                <tbody id="history-tbody">
+                  <!-- JS dinamik olarak burayı dolduracak -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </main>
+  </div>
+
+  <!-- MODAL: YENİ ARAÇ EKLE -->
+  <div class="modal-backdrop" id="add-modal">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <div class="modal-title">
+          <span>🚗</span>
+          <div>
+            <h3>Yeni Araç & Servis Girişi</h3>
+            <p>Bilgileri sisteme kaydedin</p>
+          </div>
+        </div>
+        <button class="modal-close" onclick="closeAddModal()">&times;</button>
+      </div>
+
+      <form id="add-vehicle-form" onsubmit="handleAddVehicle(event)">
+        <div class="modal-body">
+          <div class="form-section-title">Temel Araç Bilgileri</div>
+          <div class="form-grid">
+            <div class="form-group">
+              <label>Plaka *</label>
+              <input type="text" id="add-plate" required placeholder="Örn: 34 ABC 999" class="input-uppercase">
+            </div>
+            <div class="form-group">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px;">
+                <label style="margin: 0;">Marka *</label>
+                <button type="button" class="btn-mode-toggle" id="btn-toggle-brand" onclick="toggleBrandMode()">✏️ Elle Yaz</button>
+              </div>
+              <select id="add-brand-select" onchange="onBrandSelectChange(this.value)">
+                <option value="">-- Marka Seçiniz (39+ Marka) --</option>
+              </select>
+              <input type="text" id="add-brand-input" placeholder="Markayı serbestçe yazın..." style="display: none;">
+            </div>
+            <div class="form-group">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px;">
+                <label style="margin: 0;">Model</label>
+                <button type="button" class="btn-mode-toggle" id="btn-toggle-model" onclick="toggleModelMode()">✏️ Elle Yaz</button>
+              </div>
+              <select id="add-model-select" onchange="onModelSelectChange(this.value)" disabled>
+                <option value="">-- Önce Marka Seçiniz --</option>
+              </select>
+              <input type="text" id="add-model-input" placeholder="Modeli serbestçe yazın..." style="display: none;">
+            </div>
+            <div class="form-group">
+              <label>Model Yılı</label>
+              <input type="number" id="add-year" value="2022" min="1990" max="2030">
+            </div>
+            <div class="form-group">
+              <label>Mevcut Durum *</label>
+              <select id="add-status">
+                <option value="Bakimda">Bakımda</option>
+                <option value="Agir Hasarli">Ağır Hasarlı</option>
+                <option value="Musait">Müsait (Teslime Hazır)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Kilometre</label>
+              <input type="text" id="add-mileage" placeholder="Örn: 85.000 km">
+            </div>
+          </div>
+
+          <div class="form-section-title">Müşteri & İletişim</div>
+          <div class="form-grid" style="grid-template-columns: 1fr 1fr;">
+            <div class="form-group">
+              <label>Müşteri Ad Soyad *</label>
+              <input type="text" id="add-customer" required placeholder="Örn: Burak Özdemir">
+            </div>
+            <div class="form-group">
+              <label>Telefon Numarası</label>
+              <input type="tel" id="add-phone" placeholder="05XX XXX XX XX">
+            </div>
+          </div>
+
+          <div class="damage-box">
+            <label class="checkbox-label">
+              <input type="checkbox" id="add-has-damage" onchange="toggleDamageInputs()">
+              <span>⚠️ Bu Araç İçin İlk Hasar Kaydı Açılsın mı?</span>
+            </label>
+
+            <div id="damage-inputs" style="display: none; margin-top: 15px;">
+              <div class="form-grid">
+                <div class="form-group">
+                  <label>Hasarlı Parça/Bölge</label>
+                  <input type="text" id="add-damage-part" placeholder="Örn: Sol Ön Çamurluk">
+                </div>
+                <div class="form-group">
+                  <label>Hasar Derecesi</label>
+                  <select id="add-damage-severity">
+                    <option value="Hafif">Hafif</option>
+                    <option value="Orta" selected>Orta</option>
+                    <option value="Ağır">Ağır</option>
+                  </select>
+                </div>
+              </div>
+              <div class="form-group" style="margin-top: 10px;">
+                <label>Hasar Açıklaması</label>
+                <input type="text" id="add-damage-desc" placeholder="Kaza şekli, ezik veya yapılacak işlem detayı">
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" onclick="closeAddModal()">Vazgeç</button>
+          <button type="submit" class="btn btn-primary">Kaydet</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: ARAÇ VE HASAR DETAYLARI -->
+  <div class="modal-backdrop" id="detail-modal">
+    <div class="modal-dialog modal-large">
+      <div class="modal-header">
+        <div class="modal-title">
+          <span style="font-size: 24px;">📋</span>
+          <div>
+            <h3 id="detail-plate" style="font-family: 'JetBrains Mono', monospace; font-size: 20px;">34 ABC 123</h3>
+            <p id="detail-subtitle">Volkswagen Golf (2021) • Müşteri: Ahmet Yılmaz</p>
+          </div>
+        </div>
+        <button class="modal-close" onclick="closeDetailModal()">&times;</button>
+      </div>
+
+      <div class="modal-body" style="max-height: 70vh; overflow-y: auto;">
+        
+        <!-- ÜST DURUM DEĞİŞTİRİCİ KUTUSU -->
+        <div class="status-change-box">
+          <div>
+            <strong>Mevcut Araç Durumu:</strong>
+            <p style="font-size: 12px; color: var(--text-secondary); margin: 2px 0 0 0;">
+              Durumu 'Müsait' yaptığınızda aktif hasarlar otomatik çözümlenir.
+            </p>
+          </div>
+          <div class="status-select-wrap">
+            <select id="detail-status-select" onchange="handleDetailStatusChange()" class="status-select">
+              <option value="Bakimda">Bakımda</option>
+              <option value="Agir Hasarli">Ağır Hasarlı</option>
+              <option value="Musait">Müsait (Hasarı Onar & Teslim Et)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- ARAÇ TEKNİK BİLGİLERİ -->
+        <div class="info-specs-grid">
+          <div class="spec-item">
+            <span>Model Yılı</span>
+            <strong id="spec-year">-</strong>
+          </div>
+          <div class="spec-item">
+            <span>Kilometre</span>
+            <strong id="spec-km">-</strong>
+          </div>
+          <div class="spec-item">
+            <span>Yakıt & Şanzıman</span>
+            <strong id="spec-fuel">-</strong>
+          </div>
+          <div class="spec-item">
+            <span>Müşteri Telefon</span>
+            <strong id="spec-phone">-</strong>
+          </div>
+          <div class="spec-item">
+            <span>Şasi No (VIN)</span>
+            <strong id="spec-vin">-</strong>
+          </div>
+        </div>
+
+        <!-- HASAR VE EKSPERTİZ LİSTESİ -->
+        <div class="detail-section">
+          <div class="section-header">
+            <h4>⚠️ Hasar Kayıtları & Ekspertiz</h4>
+            <button class="btn btn-sm btn-outline" onclick="toggleAddDamageForm()">+ Hasar Ekle</button>
+          </div>
+
+          <!-- YENİ HASAR FORMU -->
+          <div id="inline-damage-form" style="display: none; background: var(--bg-secondary); padding: 15px; border-radius: 10px; margin-bottom: 15px; border: 1px dashed var(--border-color);">
+            <div style="margin-bottom: 10px;">
+              <label style="font-size: 11px; font-weight: 700; color: var(--accent-blue); display: block; margin-bottom: 4px;">⚡ Hızlı Ekspertiz Şablonu Seç:</label>
+              <select class="preset-select" id="quick-damage-preset" onchange="applyDamagePreset(this.value)">
+                <option value="">-- Hazır Ekspertiz / Hasar Şablonu Seçin --</option>
+                <option value="bumper_scratch">Ön/Arka Tampon - Hafif Sürtme & Çizik (Lokal Boya)</option>
+                <option value="fender_dent">Sol/Sağ Çamurluk - Sürtme Hasarı & Ezik (Göçük Düzeltme)</option>
+                <option value="hood_stone">Motor Kaputu - Taş Vuruğu & Ezilme (Lokal Onarım)</option>
+                <option value="door_park">Kapı Sacı - Otopark Sürtmesi (Boya & Rötuş)</option>
+                <option value="heavy_crash">Ön Panel & Şasi - Ağır Kaza (Robotlu Düzeltme & Airbag)</option>
+                <option value="mechanic_wear">Mekanik Parça Aşınması - Parça Değişimi Gerekli</option>
+              </select>
+            </div>
+            <div class="form-grid" style="grid-template-columns: 2fr 1fr 1fr;">
+              <input type="text" id="new-dmg-part" placeholder="Hasarlı Parça (Örn: Sağ Kapı)">
+              <select id="new-dmg-severity">
+                <option value="Hafif">Hafif</option>
+                <option value="Orta">Orta</option>
+                <option value="Ağır">Ağır</option>
+              </select>
+              <input type="text" id="new-dmg-cost" placeholder="Maliyet (₺)">
+            </div>
+            <input type="text" id="new-dmg-desc" placeholder="Hasar detayı..." style="width: 100%; margin-top: 10px;">
+            <div style="text-align: right; margin-top: 10px;">
+              <button class="btn btn-sm btn-outline" onclick="toggleAddDamageForm()">İptal</button>
+              <button class="btn btn-sm btn-primary" onclick="submitNewDamage()">Hasarı Kaydet</button>
+            </div>
+          </div>
+
+          <div id="detail-damages-list">
+            <!-- Dinamik doldurulur -->
+          </div>
+        </div>
+
+        <!-- SERVİS & BAKIM GEÇMİŞİ LİSTESİ -->
+        <div class="detail-section">
+          <div class="section-header">
+            <h4>🔧 Servis & Bakım Hareketleri</h4>
+            <button class="btn btn-sm btn-outline" onclick="toggleAddServiceForm()">+ Bakım Kaydı Ekle</button>
+          </div>
+
+          <!-- YENİ SERVİS FORMU (HAZIR BAKIM PAKETLERİ İLE) -->
+          <div id="inline-service-form" style="display: none; background: var(--bg-secondary); padding: 15px; border-radius: 10px; margin-bottom: 15px; border: 1px dashed var(--border-color);">
+            <div style="margin-bottom: 10px;">
+              <label style="font-size: 11px; font-weight: 700; color: var(--accent-blue); display: block; margin-bottom: 4px;">⚡ Hızlı Bakım Paketi Seç (Tüm Alanlar Otomatik Dolar):</label>
+              <select class="preset-select" id="quick-service-preset" onchange="applyServicePreset(this.value)">
+                <option value="">-- Hazır Bakım Paketi Seçin (Örn: 300.000km, 15.000km vb.) --</option>
+                <option value="15k">🚗 10.000 - 15.000 km Periyodik Bakım (Yağ + Filtreler) • 4.500 ₺</option>
+                <option value="60k">⚙️ 60.000 km Ağır Bakım (Triger, Balata, Bujiler, Kayışlar) • 14.500 ₺</option>
+                <option value="100k">🔧 100.000 km Genel Bakım (Şanzıman yağı, V-kayış, Sıvılar) • 18.000 ₺</option>
+                <option value="300k">🏆 300.000 km Kapsamlı Bakım & Revizyon (Motor, Enjektör, Süspansiyon) • 28.500 ₺</option>
+                <option value="brake">🛑 Fren Sistemi Bakımı & Ön/Arka Balata Değişimi • 3.800 ₺</option>
+                <option value="ac">❄️ Klima Gaz Dolumu & Antibakteriyel Temizlik • 2.200 ₺</option>
+                <option value="front">🔩 Ön Takım & Salıncak, Rot Başı, Z-Rot Revizyonu • 8.500 ₺</option>
+                <option value="checkup">📋 Genel Ekspertiz Kabul & Detaylı Check-Up • 3.000 ₺</option>
+              </select>
+            </div>
+            <div class="form-grid" style="grid-template-columns: 2fr 1fr;">
+              <input type="text" id="new-srv-type" placeholder="İşlem Adı (Örn: 300.000 km Kapsamlı Bakım)">
+              <input type="text" id="new-srv-cost" placeholder="Maliyet (Örn: 28.500 ₺)">
+            </div>
+            <textarea id="new-srv-details" placeholder="Değişen parçalar ve işlem açıklaması..." rows="2" style="width: 100%; margin-top: 10px;"></textarea>
+            <div style="text-align: right; margin-top: 10px;">
+              <button class="btn btn-sm btn-outline" onclick="toggleAddServiceForm()">İptal</button>
+              <button class="btn btn-sm btn-primary" onclick="submitNewService()">Servis Kaydını Ekle</button>
+            </div>
+          </div>
+
+          <div id="detail-services-list">
+            <!-- Dinamik doldurulur -->
+          </div>
+        </div>
+
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" onclick="closeDetailModal()">Kapat</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CANLI BİLDİRİM TOASTLARI -->
+  <div id="toast-container" class="toast-container"></div>
+
+  <!-- SAF JAVASCRIPT KODLARI -->
+  <script src="app.js?v=6"></script>
+</body>
+</html>
