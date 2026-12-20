@@ -1,495 +1,937 @@
 /**
- * ============================================================
- * PROGARAGE - SAF JAVASCRIPT (VANILLA JS) UYGULAMA MANTIĞI
- * ============================================================
- * Hiçbir kütüphane veya React kullanılmamıştır.
- * Tarayıcının standart 'fetch' API'si ile SQLite veritabanına bağlanır.
+ * TÜZEN OTOMOTİV — UYGULAMA MANTIĞI (VANILLA JS)
  */
 
-// Uygulama Durumu (State)
+// Uygulama genel durumu
 let allVehicles = [];
 let currentFilter = 'ALL';
 let currentSearch = '';
 let selectedVehicleId = null;
+let currentCustomerSearch = '';
+let currentCustomerFilter = 'ALL';
+let currentHistorySearch = '';
+let activeDialogResolver = null;
 
-// Sayfa yüklendiğinde çalışacak ana fonksiyon
+// Sayfalama ayarları (sayfa başına 15 kayıt)
+const PAGE_SIZE = 15;
+const pageState = {
+  workshop: 1,
+  customers: 1,
+  history: 1
+};
+
+// Sütun sıralama durumları (workshop varsayılanında gecikenler en üstte)
+const sortState = {
+  workshop: { key: null, dir: 'asc' },
+  customers: { key: 'name', dir: 'asc' },
+  history: { key: 'delivery', dir: 'desc' }
+};
+
+const TR_MONTHS_SHORT = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
+
+// XSS güvenliği için metin kaçışı
+function escapeHtml(str) {
+  if (str === null || str === undefined) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+// Bugünün ISO tarihini (YYYY-AA-GG) döndürür
+function getTodayIso() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function getOffsetIso(days) {
+  const d = new Date();
+  d.setHours(12, 0, 0, 0);
+  d.setDate(d.getDate() + days);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+// ISO tarih metnini yerel öğlen saatli Date nesnesine çevirir
+function parseDateToObj(value) {
+  if (!value) return null;
+  const raw = String(value).trim();
+  if (!raw) return null;
+
+  const isoMatch = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (isoMatch) {
+    return new Date(Number(isoMatch[1]), Number(isoMatch[2]) - 1, Number(isoMatch[3]), 12, 0, 0);
+  }
+
+  const parsed = new Date(raw);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+function parseDateTs(value) {
+  const d = parseDateToObj(value);
+  return d ? d.getTime() : 0;
+}
+
+function diffDays(fromIso, toIso) {
+  const a = parseDateToObj(fromIso);
+  const b = parseDateToObj(toIso);
+  if (!a || !b) return null;
+  const msPerDay = 24 * 60 * 60 * 1000;
+  return Math.round((b.getTime() - a.getTime()) / msPerDay);
+}
+
+// Tarihi "1 Ara 2026" biçiminde Türkçe gösterir
+function formatShortDate(value, includeYear = false) {
+  const d = parseDateToObj(value);
+  if (!d) return '—';
+  const currentYear = new Date().getFullYear();
+  const day = d.getDate();
+  const month = TR_MONTHS_SHORT[d.getMonth()];
+  if (includeYear || d.getFullYear() !== currentYear) {
+    return `${day} ${month} ${d.getFullYear()}`;
+  }
+  return `${day} ${month}`;
+}
+
+// Metinden sayısal para tutarını çıkarır
+function parseMoneyNumber(raw) {
+  if (raw === null || raw === undefined) return 0;
+  const text = String(raw).trim();
+  if (!text) return 0;
+  const cleaned = text.replace(/₺/g, '').replace(/\s+/g, '').trim();
+  if (!/^\d[\d.,]*$/.test(cleaned)) return 0;
+  const num = Number(cleaned.replace(/[.,]/g, ''));
+  return Number.isFinite(num) && num > 0 ? num : 0;
+}
+
+// Para tutarını Türkçe binlik ayraç + ₺ biçiminde döndürür
+function formatMoney(raw) {
+  const num = parseMoneyNumber(raw);
+  if (num <= 0) return '—';
+  return `${num.toLocaleString('tr-TR')} ₺`;
+}
+
+function formatMoneyZero(num) {
+  return `${Math.max(0, Math.round(num || 0)).toLocaleString('tr-TR')} ₺`;
+}
+
+// Minimal TR plaka görünümü (solunda mavi şerit, monospace yazı)
+function renderPlateTag(plate) {
+  return `<span class="plate-tag">${escapeHtml(plate)}</span>`;
+}
+
+// Durum sütunu için küçük renkli nokta + metin
+function renderStatusHtml(status) {
+  if (status === 'Agir Hasarli') {
+    return '<span class="status-text status-heavy"><span class="status-dot status-dot-heavy"></span>Ağır hasarlı</span>';
+  }
+  if (status === 'Musait') {
+    return '<span class="status-text status-ready"><span class="status-dot status-dot-ready"></span>Teslime hazır</span>';
+  }
+  return '<span class="status-text status-workshop"><span class="status-dot status-dot-workshop"></span>Atölyede</span>';
+}
+
+function isVehicleOverdue(vehicle, todayIso = getTodayIso()) {
+  if (!vehicle || vehicle.status === 'Musait' || vehicle.status === 'Teslim Edildi') return false;
+  const due = vehicle.delivery_date;
+  if (!due) return false;
+  const delta = diffDays(todayIso, due);
+  return delta !== null && delta < 0;
+}
+
+function getWorkshopDays(vehicle, todayIso = getTodayIso()) {
+  if (!vehicle || vehicle.status === 'Musait' || vehicle.status === 'Teslim Edildi') return null;
+  const start = vehicle.intake_date || vehicle.created_at;
+  if (!start) return null;
+  const delta = diffDays(start, todayIso);
+  if (delta === null) return null;
+  return Math.max(1, delta + 1);
+}
+
+function getStatusLabel(status) {
+  if (status === 'Musait') return 'Teslime hazır';
+  if (status === 'Agir Hasarli') return 'Ağır hasarlı';
+  if (status === 'Teslim Edildi') return 'Teslim edildi';
+  return 'Atölyede';
+}
+
+function getWorkshopVehicles() {
+  return allVehicles.filter(v => v.status !== 'Teslim Edildi');
+}
+
+function getPrimaryWork(vehicle) {
+  const services = Array.isArray(vehicle.services) ? [...vehicle.services] : [];
+  services.sort((a, b) => (parseDateTs(b.date) - parseDateTs(a.date)) || (b.id - a.id));
+
+  const ongoingService = services.find(s => s.status !== 'Tamamlandı');
+  if (ongoingService) return ongoingService.type;
+
+  const activeDamage = (vehicle.damages || []).find(d => d.status === 'Aktif');
+  if (activeDamage) return activeDamage.part;
+
+  if (services.length > 0) return services[0].type;
+  return '—';
+}
+
+// Hasar tahmini ile servis tutarı arasındaki mükerrerliği kontrol ederek toplamları hesaplar
+function calculateVehicleCosts(vehicle) {
+  const dmgAmounts = (vehicle.damages || []).map(d => parseMoneyNumber(d.cost_estimate)).filter(n => n > 0);
+  const srvAmounts = (vehicle.services || []).map(s => parseMoneyNumber(s.cost)).filter(n => n > 0);
+
+  const damageTotal = dmgAmounts.reduce((sum, n) => sum + n, 0);
+  const serviceTotal = srvAmounts.reduce((sum, n) => sum + n, 0);
+
+  // Aynı işin tahmini hasar tutarı ile servis faturasını bire bir eşleyip çift sayımı önler
+  const remainingServices = [...srvAmounts];
+  let unmatchedDamageTotal = 0;
+  let overlapCount = 0;
+
+  dmgAmounts.forEach(amt => {
+    const matchIdx = remainingServices.indexOf(amt);
+    if (matchIdx !== -1) {
+      remainingServices.splice(matchIdx, 1);
+      overlapCount++;
+    } else {
+      unmatchedDamageTotal += amt;
+    }
+  });
+
+  const grandTotal = serviceTotal + unmatchedDamageTotal;
+  return { damageTotal, serviceTotal, grandTotal, hasOverlap: overlapCount > 0 };
+}
+
+// ---------------- BAŞLATMA ----------------
 document.addEventListener('DOMContentLoaded', () => {
-  initTheme();
   loadVehiclesFromDatabase();
   initCarCatalog();
 
-  // URL hash kontrolü
-  if (window.location.hash === '#vehicles') {
-    switchView('vehicles');
-  } else if (window.location.hash === '#customers') {
+  if (window.location.hash === '#customers') {
     switchView('customers');
   } else if (window.location.hash === '#history') {
     switchView('history');
   }
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      if (document.getElementById('app-dialog-modal').classList.contains('open')) {
+        closeAppDialog(false);
+      } else if (document.getElementById('detail-modal').classList.contains('open')) {
+        closeDetailModal();
+      } else if (document.getElementById('add-modal').classList.contains('open')) {
+        closeAddModal();
+      }
+    }
+  });
 });
 
-// ---------------- GÖRÜNÜM DEĞİŞTİRİCİ (GENEL BAKIŞ <-> ARAÇ YÖNETİMİ <-> KİŞİLER) ----------------
+function handleBackdropClick(event, closeFn) {
+  if (event.target === event.currentTarget) {
+    closeFn(false);
+  }
+}
+
+// ---------------- GÖRÜNÜM GEÇİŞİ ----------------
 function switchView(viewName, event) {
   if (event) event.preventDefault();
 
-  // 1. Sidebar menü öğelerinin aktiflik durumunu güncelle
-  document.querySelectorAll('.sidebar-nav .nav-item').forEach(item => {
-    item.classList.remove('active');
+  document.querySelectorAll('.topnav .nav-link').forEach(link => {
+    link.classList.toggle('active', link.dataset.view === viewName);
   });
 
-  const targetLink = document.querySelector(`.sidebar-nav .nav-item[href="#${viewName}"]`);
-  if (targetLink) targetLink.classList.add('active');
+  const views = {
+    workshop: document.getElementById('view-workshop'),
+    customers: document.getElementById('view-customers'),
+    history: document.getElementById('view-history')
+  };
 
-  const pageTitle = document.getElementById('header-page-title');
-  const dashboardView = document.getElementById('view-dashboard');
-  const vehiclesView = document.getElementById('view-vehicles');
-  const customersView = document.getElementById('view-customers');
-  const historyView = document.getElementById('view-history');
+  Object.entries(views).forEach(([key, el]) => {
+    if (el) el.style.display = key === viewName ? 'block' : 'none';
+  });
 
-  // Bütün görünümleri gizle
-  if (dashboardView) dashboardView.style.display = 'none';
-  if (vehiclesView) vehiclesView.style.display = 'none';
-  if (customersView) customersView.style.display = 'none';
-  if (historyView) historyView.style.display = 'none';
-
-  if (viewName === 'vehicles') {
-    if (vehiclesView) {
-      vehiclesView.style.display = 'flex';
-      vehiclesView.style.flexDirection = 'column';
-      vehiclesView.style.gap = '20px';
-    }
-    if (pageTitle) pageTitle.textContent = 'Araç Yönetimi & Servis Portföyü';
-    
-    // Arama kutusuna odaklan
-    setTimeout(() => {
-      const searchInput = document.getElementById('search-input');
-      if (searchInput) searchInput.focus();
-    }, 50);
-  } else if (viewName === 'customers') {
-    if (customersView) {
-      customersView.style.display = 'flex';
-      customersView.style.flexDirection = 'column';
-      customersView.style.gap = '20px';
-    }
-    if (pageTitle) pageTitle.textContent = 'Kişiler & Müşteri Portföyü';
+  if (viewName === 'customers') {
     renderCustomers();
-
-    setTimeout(() => {
-      const custSearch = document.getElementById('customer-search-input');
-      if (custSearch) custSearch.focus();
-    }, 50);
+    window.history.replaceState(null, '', '#customers');
   } else if (viewName === 'history') {
-    if (historyView) {
-      historyView.style.display = 'flex';
-      historyView.style.flexDirection = 'column';
-      historyView.style.gap = '20px';
-    }
-    if (pageTitle) pageTitle.textContent = 'Geçmiş Araba Tamirleri & Servis Kayıtları';
     renderHistory();
-
-    setTimeout(() => {
-      const histSearch = document.getElementById('history-search-input');
-      if (histSearch) histSearch.focus();
-    }, 50);
+    window.history.replaceState(null, '', '#history');
   } else {
-    if (dashboardView) dashboardView.style.display = 'flex';
-    if (pageTitle) pageTitle.textContent = 'Genel Bakış';
+    renderWorkshopTable();
+    window.history.replaceState(null, '', '#workshop');
   }
 }
 
-// ---------------- 1. TEMA DEĞİŞTİRİCİ (KAYDIRMALI SİYAH / BEYAZ SLIDER) ----------------
-function initTheme() {
-  const savedTheme = localStorage.getItem('progarage_theme');
-  if (savedTheme === 'dark') {
-    document.body.classList.add('dark-theme');
-    updateThemeUI(true);
-  } else {
-    document.body.classList.remove('dark-theme');
-    updateThemeUI(false);
-  }
-}
-
-function toggleTheme() {
-  const isDark = document.body.classList.toggle('dark-theme');
-  localStorage.setItem('progarage_theme', isDark ? 'dark' : 'light');
-  updateThemeUI(isDark);
-}
-
-function updateThemeUI(isDark) {
-  const checkbox = document.getElementById('theme-toggle-checkbox');
-  if (checkbox) checkbox.checked = isDark;
-}
-
-// ---------------- 2. SQLITE VERİTABANINDAN ARAÇLARI ÇEKME ----------------
+// ---------------- VERİ YÜKLEME ----------------
 async function loadVehiclesFromDatabase() {
   try {
     const response = await fetch('/api/vehicles');
-    if (!response.ok) throw new Error('Veritabanına bağlanılamadı');
-    
+    if (!response.ok) throw new Error('Veritabanı bağlantısı kurulamadı');
     allVehicles = await response.json();
     renderAll();
   } catch (error) {
     console.error('Veri çekme hatası:', error);
-    showToast('SQLite veritabanı yüklenirken hata oluştu!', 'danger');
+    showToast('Veriler yüklenirken hata oluştu.', 'danger');
   }
 }
 
-// ---------------- 3. ARAYÜZÜ GÜNCELLEME (RENDER) ----------------
 function renderAll() {
-  renderStats();
-  renderTable();
-  renderDashboardWidgets();
+  renderSummaryCounts();
+  renderWorkshopTable();
   renderCustomers();
   renderHistory();
 }
 
-function renderDashboardWidgets() {
-  // 1. Aktif Hasarlar widget'ı (Son 4 hasar)
-  const damagesContainer = document.getElementById('dashboard-damages-list');
-  if (damagesContainer) {
-    const activeDamages = [];
-    allVehicles.forEach(v => {
-      if (v.damages) {
-        v.damages.forEach(d => {
-          if (d.status === 'Aktif') {
-            activeDamages.push({ ...d, vehiclePlate: v.plate, vehicleBrand: v.brand, vehicleId: v.id });
-          }
-        });
-      }
-    });
+// ---------------- ORTAK SIRALAMA VE SAYFALAMA ----------------
+function toggleSort(tableKey, key) {
+  const state = sortState[tableKey];
+  if (!state) return;
 
-    if (activeDamages.length === 0) {
-      damagesContainer.innerHTML = '<p style="font-size: 13px; color: var(--text-muted); padding: 16px 0;">Atölyede bekleyen aktif hasar kaydı bulunmuyor.</p>';
+  if (state.key === key) {
+    if (state.dir === 'asc') {
+      state.dir = 'desc';
+    } else if (tableKey === 'workshop') {
+      // Atölyede üçüncü tıklamada geciken öncelikli varsayılan düzene döner
+      state.key = null;
+      state.dir = 'asc';
     } else {
-      damagesContainer.innerHTML = activeDamages.slice(0, 4).map(d => `
-        <div style="background: var(--bg-secondary); padding: 13px 16px; border-radius: 12px; border: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center; transition: transform 0.15s ease;">
-          <div style="display: flex; align-items: center; gap: 8px;">
-            <span class="plate-badge" style="font-size: 12px; padding: 3px 8px;">${d.vehiclePlate}</span>
-            <strong style="font-size: 13px;">${d.part}</strong>
-            <span class="badge" style="font-size: 10px; background: var(--color-danger-bg); color: var(--color-danger); border: 1px solid var(--color-danger-border);">${d.severity} Hasar</span>
-          </div>
-          <button class="btn btn-sm btn-outline" onclick="openVehicleDetail(${d.vehicleId})">İncele</button>
-        </div>
-      `).join('');
+      state.dir = 'asc';
     }
+  } else {
+    state.key = key;
+    state.dir = (key === 'delivery' && tableKey === 'history') ? 'desc' : 'asc';
   }
 
-  // 2. Son Servisler widget'ı (Son 4 servis)
-  const servicesContainer = document.getElementById('dashboard-services-list');
-  if (servicesContainer) {
-    const allServices = [];
-    allVehicles.forEach(v => {
-      if (v.services) {
-        v.services.forEach(s => {
-          allServices.push({ ...s, vehiclePlate: v.plate, vehicleId: v.id });
-        });
-      }
-    });
+  // Sıralama değişince ilk sayfaya dön
+  pageState[tableKey] = 1;
+  updateSortIndicators(tableKey);
 
-    if (allServices.length === 0) {
-      servicesContainer.innerHTML = '<p style="font-size: 13px; color: var(--text-muted); padding: 16px 0;">Kayıtlı servis hareketi yok.</p>';
-    } else {
-      servicesContainer.innerHTML = allServices.slice(0, 4).map(s => `
-        <div style="background: var(--bg-secondary); padding: 13px 16px; border-radius: 12px; border: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center; transition: transform 0.15s ease;">
-          <div style="display: flex; align-items: center; gap: 8px;">
-            <span class="plate-badge" style="font-size: 12px; padding: 3px 8px;">${s.vehiclePlate}</span>
-            <strong style="font-size: 13px;">${s.type}</strong>
-          </div>
-          <span style="font-size: 13px; font-weight: 700; color: var(--text-primary);">${s.cost}</span>
-        </div>
-      `).join('');
-    }
-  }
+  if (tableKey === 'workshop') renderWorkshopTable();
+  else if (tableKey === 'customers') renderCustomers();
+  else if (tableKey === 'history') renderHistory();
 }
 
-function renderStats() {
-  const total = allVehicles.length;
-  const available = allVehicles.filter(v => v.status === 'Musait').length;
-  const maintenance = allVehicles.filter(v => v.status === 'Bakimda').length;
-  const damaged = allVehicles.filter(v => v.status === 'Agir Hasarli').length;
-
-  // Toplam aktif hasar sayısı
-  const totalActiveDamages = allVehicles.reduce((acc, v) => {
-    return acc + (v.damages ? v.damages.filter(d => d.status === 'Aktif').length : 0);
-  }, 0);
-
-  // Üst İstatistik Kartları
-  document.getElementById('kpi-total').textContent = total;
-  document.getElementById('kpi-available').textContent = available;
-  document.getElementById('kpi-maintenance').textContent = maintenance;
-  document.getElementById('kpi-damaged').textContent = damaged;
-  document.getElementById('kpi-active-damages').textContent = `${totalActiveDamages} aktif hasar kaydı`;
-
-  // Sol Menüdeki İstatistikler
-  document.getElementById('side-stat-available').textContent = `${available} Araç`;
-  document.getElementById('side-stat-maintenance').textContent = `${maintenance} Araç`;
-  document.getElementById('side-stat-damaged').textContent = `${damaged} Araç`;
-  document.getElementById('nav-vehicle-count').textContent = total;
-
-  // Filtre Sekmelerindeki Sayaçlar
-  document.getElementById('count-all').textContent = total;
-  document.getElementById('count-musait').textContent = available;
-  document.getElementById('count-bakimda').textContent = maintenance;
-  document.getElementById('count-agir').textContent = damaged;
-}
-
-function renderTable() {
-  const tbody = document.getElementById('vehicles-tbody');
-  
-  // Arama ve filtreleme mantığı
-  const filtered = allVehicles.filter(v => {
-    const matchesFilter = (currentFilter === 'ALL') || (v.status === currentFilter);
-    const searchLower = currentSearch.toLowerCase();
-    const matchesSearch = 
-      v.plate.toLowerCase().includes(searchLower) ||
-      v.brand.toLowerCase().includes(searchLower) ||
-      v.model.toLowerCase().includes(searchLower) ||
-      v.customer.toLowerCase().includes(searchLower) ||
-      v.phone.includes(searchLower);
-
-    return matchesFilter && matchesSearch;
+function updateSortIndicators(tableKey) {
+  const state = sortState[tableKey];
+  document.querySelectorAll(`th[data-sort-table="${tableKey}"]`).forEach(th => {
+    const isMatch = state.key && th.dataset.sortKey === state.key;
+    th.classList.toggle('sort-active', Boolean(isMatch));
+    const ind = th.querySelector('.sort-ind');
+    if (ind) ind.textContent = isMatch ? (state.dir === 'asc' ? '↑' : '↓') : '';
   });
+}
 
-  if (filtered.length === 0) {
-    tbody.innerHTML = `
-      <tr>
-        <td colspan="6" style="text-align: center; padding: 40px; color: var(--text-secondary);">
-          🔍 Eşleşen araç bulunamadı. Lütfen arama kriterini değiştirin.
-        </td>
-      </tr>
-    `;
+function changePage(tableKey, nextPage) {
+  pageState[tableKey] = nextPage;
+  if (tableKey === 'workshop') renderWorkshopTable();
+  else if (tableKey === 'customers') renderCustomers();
+  else if (tableKey === 'history') renderHistory();
+}
+
+// Ortak sayfalama çubuğunu çizer
+function renderPagination(containerId, tableKey, totalItems) {
+  const container = document.getElementById(containerId);
+  if (!container) return;
+
+  if (totalItems === 0) {
+    container.innerHTML = '';
     return;
   }
 
-  tbody.innerHTML = filtered.map(v => {
-    const activeDamages = v.damages ? v.damages.filter(d => d.status === 'Aktif') : [];
-    const repairedDamages = v.damages ? v.damages.filter(d => d.status === 'Onarıldı') : [];
+  const totalPages = Math.max(1, Math.ceil(totalItems / PAGE_SIZE));
+  if (pageState[tableKey] > totalPages) pageState[tableKey] = totalPages;
+  if (pageState[tableKey] < 1) pageState[tableKey] = 1;
 
-    let damageBadgeHtml = '';
-    if (activeDamages.length > 0) {
-      damageBadgeHtml = `
-        <span class="badge" style="background: var(--color-danger-bg); color: var(--color-danger); border: 1px solid var(--color-danger-border);">
-          ⚠️ ${activeDamages.length} Aktif Hasar
-        </span>
-        <div style="font-size: 11px; color: var(--text-secondary); margin-top: 3px;">
-          ${activeDamages[0].part}
-        </div>
-      `;
-    } else if (repairedDamages.length > 0) {
-      damageBadgeHtml = `
-        <span class="badge" style="background: var(--color-success-bg); color: var(--color-success); border: 1px solid var(--color-success-border);">
-          ✅ Hasarlar Onarıldı
-        </span>
-      `;
-    } else {
-      damageBadgeHtml = `<span style="font-size: 12px; color: var(--text-muted);">Hasarsız (Temiz)</span>`;
+  const current = pageState[tableKey];
+  const startIdx = (current - 1) * PAGE_SIZE + 1;
+  const endIdx = Math.min(totalItems, current * PAGE_SIZE);
+
+  container.innerHTML = `
+    <span class="pagination-info">${startIdx}–${endIdx} / ${totalItems} kayıt</span>
+    <div class="pagination-controls">
+      <button type="button" class="btn btn-secondary btn-sm" ${current <= 1 ? 'disabled' : ''} onclick="changePage('${tableKey}', ${current - 1})">Önceki</button>
+      <span class="pagination-page">Sayfa ${current} / ${totalPages}</span>
+      <button type="button" class="btn btn-secondary btn-sm" ${current >= totalPages ? 'disabled' : ''} onclick="changePage('${tableKey}', ${current + 1})">Sonraki</button>
+    </div>
+  `;
+}
+
+// ---------------- 1. ANA EKRAN: ÖZET & TABLO ----------------
+function renderSummaryCounts() {
+  const todayIso = getTodayIso();
+  const workshopList = getWorkshopVehicles();
+  const total = workshopList.length;
+  const maintenance = workshopList.filter(v => v.status === 'Bakimda').length;
+  const heavy = workshopList.filter(v => v.status === 'Agir Hasarli').length;
+  const ready = workshopList.filter(v => v.status === 'Musait').length;
+  const overdue = workshopList.filter(v => isVehicleOverdue(v, todayIso)).length;
+
+  document.getElementById('sum-all').textContent = total;
+  document.getElementById('sum-maintenance').textContent = maintenance;
+  document.getElementById('sum-heavy').textContent = heavy;
+  document.getElementById('sum-ready').textContent = ready;
+
+  const overdueSep = document.getElementById('sum-overdue-sep');
+  const overdueBtn = document.getElementById('sum-overdue-btn');
+  const overdueCount = document.getElementById('sum-overdue');
+  if (overdueCount) overdueCount.textContent = overdue;
+  if (overdueSep && overdueBtn) {
+    const show = overdue > 0;
+    overdueSep.style.display = show ? 'inline' : 'none';
+    overdueBtn.style.display = show ? 'inline-flex' : 'none';
+    if (!show && currentFilter === 'OVERDUE') {
+      setFilter('ALL');
+    }
+  }
+}
+
+// Atölye tablosunu varsayılan (geciken üstte) veya seçili sütuna göre sıralar
+function sortWorkshopVehicles(list, todayIso) {
+  const { key, dir } = sortState.workshop;
+  const mult = dir === 'asc' ? 1 : -1;
+
+  if (key) {
+    const statusOrder = { 'Agir Hasarli': 0, 'Bakimda': 1, 'Musait': 2 };
+    return [...list].sort((a, b) => {
+      if (key === 'plate') return a.plate.localeCompare(b.plate, 'tr') * mult;
+      if (key === 'vehicle') return `${a.brand} ${a.model}`.localeCompare(`${b.brand} ${b.model}`, 'tr') * mult;
+      if (key === 'customer') return a.customer.localeCompare(b.customer, 'tr') * mult;
+      if (key === 'status') return ((statusOrder[a.status] ?? 9) - (statusOrder[b.status] ?? 9)) * mult;
+      if (key === 'days') {
+        const da = getWorkshopDays(a, todayIso) ?? -1;
+        const db = getWorkshopDays(b, todayIso) ?? -1;
+        return (da - db) * mult;
+      }
+      if (key === 'delivery') {
+        const ta = parseDateTs(a.delivery_date) || 0;
+        const tb = parseDateTs(b.delivery_date) || 0;
+        return (ta - tb) * mult;
+      }
+      return 0;
+    });
+  }
+
+  // Varsayılan öncelik: gecikenler en üstte, sonra en yakın teslim tarihi, sonra teslime hazırlar
+  return [...list].sort((a, b) => {
+    const aActive = a.status !== 'Musait';
+    const bActive = b.status !== 'Musait';
+    if (aActive !== bActive) return aActive ? -1 : 1;
+
+    if (aActive && bActive) {
+      const aOverdue = isVehicleOverdue(a, todayIso);
+      const bOverdue = isVehicleOverdue(b, todayIso);
+      if (aOverdue !== bOverdue) return aOverdue ? -1 : 1;
+
+      const aDue = parseDateTs(a.delivery_date) || Number.MAX_SAFE_INTEGER;
+      const bDue = parseDateTs(b.delivery_date) || Number.MAX_SAFE_INTEGER;
+      if (aDue !== bDue) return aDue - bDue;
+
+      const aHeavy = a.status === 'Agir Hasarli' ? 0 : 1;
+      const bHeavy = b.status === 'Agir Hasarli' ? 0 : 1;
+      if (aHeavy !== bHeavy) return aHeavy - bHeavy;
+
+      return (parseDateTs(a.intake_date || a.created_at)) - (parseDateTs(b.intake_date || b.created_at));
     }
 
+    const aDue = parseDateTs(a.delivery_date || a.intake_date);
+    const bDue = parseDateTs(b.delivery_date || b.intake_date);
+    return (bDue - aDue) || (b.id - a.id);
+  });
+}
+
+function renderDeliveryCell(vehicle, todayIso) {
+  const due = vehicle.delivery_date;
+  if (!due) return '<span class="due-muted">—</span>';
+
+  if (vehicle.status === 'Musait') {
+    return `<span class="due-muted">${escapeHtml(formatShortDate(due))}</span>`;
+  }
+
+  const delta = diffDays(todayIso, due);
+  if (delta === null) return `<span class="due-muted">${escapeHtml(due)}</span>`;
+
+  if (delta < 0) {
+    const lateDays = Math.abs(delta);
+    return `<span class="due-overdue">${escapeHtml(formatShortDate(due))} (${lateDays} gün gecikti)</span>`;
+  }
+  if (delta === 0) return '<span class="due-today">Bugün</span>';
+  if (delta === 1) return 'Yarın';
+  return escapeHtml(formatShortDate(due));
+}
+
+function renderWorkshopTable() {
+  const tbody = document.getElementById('vehicles-tbody');
+  if (!tbody) return;
+
+  updateSortIndicators('workshop');
+
+  const todayIso = getTodayIso();
+  const q = currentSearch.trim().toLowerCase();
+  const workshopList = getWorkshopVehicles();
+
+  const filtered = workshopList.filter(v => {
+    let matchesFilter = true;
+    if (currentFilter === 'OVERDUE') {
+      matchesFilter = isVehicleOverdue(v, todayIso);
+    } else if (currentFilter !== 'ALL') {
+      matchesFilter = v.status === currentFilter;
+    }
+
+    if (!matchesFilter) return false;
+    if (!q) return true;
+
+    const work = getPrimaryWork(v).toLowerCase();
+    return (
+      v.plate.toLowerCase().includes(q) ||
+      v.brand.toLowerCase().includes(q) ||
+      v.model.toLowerCase().includes(q) ||
+      v.customer.toLowerCase().includes(q) ||
+      v.phone.includes(q) ||
+      work.includes(q)
+    );
+  });
+
+  if (filtered.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="8" class="empty-cell">Eşleşen araç kaydı bulunamadı.</td></tr>';
+    renderPagination('workshop-pagination', 'workshop', 0);
+    return;
+  }
+
+  const sorted = sortWorkshopVehicles(filtered, todayIso);
+
+  // Mevcut sayfayı hesapla ve sadece ilgili 15 kaydı dilimle
+  const totalPages = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
+  if (pageState.workshop > totalPages) pageState.workshop = totalPages;
+  const start = (pageState.workshop - 1) * PAGE_SIZE;
+  const pageItems = sorted.slice(start, start + PAGE_SIZE);
+
+  tbody.innerHTML = pageItems.map(v => {
+    const overdue = isVehicleOverdue(v, todayIso);
+    const days = getWorkshopDays(v, todayIso);
+    const daysText = days !== null ? `${days}. gün` : '—';
+    const work = getPrimaryWork(v);
+
+    const deliverActionHtml = v.status === 'Musait'
+      ? `<button type="button" class="btn-deliver" onclick="event.stopPropagation(); confirmDeliverVehicle(${v.id})">Teslim et</button>`
+      : '';
+
     return `
-      <tr>
-        <td>
-          <span class="plate-badge">${v.plate}</span>
+      <tr class="row-clickable ${overdue ? 'row-overdue' : ''}" onclick="openVehicleDetail(${v.id})">
+        <td class="plate-cell">${renderPlateTag(v.plate)}</td>
+        <td class="vehicle-cell">
+          <span class="vehicle-name">${escapeHtml(v.brand)} ${escapeHtml(v.model)}</span>
+          <span class="vehicle-year">${escapeHtml(v.year)}</span>
         </td>
-        <td>
-          <div class="vehicle-info-cell">
-            <strong>${v.brand} ${v.model}</strong>
-          </div>
-        </td>
-        <td>
-          <div class="vehicle-info-cell">
-            <strong>${v.customer}</strong>
-          </div>
-        </td>
-        <td>
-          ${damageBadgeHtml}
-        </td>
-        <td>
-          <select 
-            class="status-select status-${v.status.replace(/\s+/g, '')}" 
-            onchange="handleStatusChange(${v.id}, this.value, this)"
-          >
-            <option value="Bakimda" ${v.status === 'Bakimda' ? 'selected' : ''}>Bakımda</option>
-            <option value="Agir Hasarli" ${v.status === 'Agir Hasarli' ? 'selected' : ''}>Ağır Hasarlı</option>
-            <option value="Musait" ${v.status === 'Musait' ? 'selected' : ''}>Müsait (Hasarı Onar & Teslim Et)</option>
-          </select>
-        </td>
-        <td style="text-align: right;">
-          <button class="btn btn-sm btn-outline" onclick="openVehicleDetail(${v.id})">
-            İncele & Onar
-          </button>
-          <button class="btn btn-sm btn-outline" style="color: var(--color-danger);" onclick="deleteVehicle(${v.id}, '${v.plate}')" title="Sil">
-            🗑️
-          </button>
-        </td>
+        <td title="${escapeHtml(v.customer)}">${escapeHtml(v.customer)}</td>
+        <td class="work-cell ${work === '—' ? 'work-muted' : ''}">${escapeHtml(work)}</td>
+        <td>${renderStatusHtml(v.status)}</td>
+        <td class="num">${escapeHtml(daysText)}</td>
+        <td class="num">${renderDeliveryCell(v, todayIso)}</td>
+        <td class="action-col">${deliverActionHtml}</td>
       </tr>
     `;
   }).join('');
+
+  renderPagination('workshop-pagination', 'workshop', sorted.length);
 }
 
-// ---------------- 4. KRİTİK İŞ MANTIĞI: DURUM DEĞİŞTİRME & BAKIMDA OLANLARI KORUMA ----------------
-async function handleStatusChange(vehicleId, newStatus, selectElement) {
-  const vehicle = allVehicles.find(v => v.id === vehicleId);
-
-  // KULLANICI KURALI: Eğer araç Müsait yapılmak isteniyorsa ama devam eden bakımı varsa ENGELLE & UYARI VER!
-  if (newStatus === 'Musait') {
-    const ongoingServices = vehicle && vehicle.services 
-      ? vehicle.services.filter(s => s.status !== 'Tamamlandı') 
-      : [];
-
-    if (ongoingServices.length > 0) {
-      // Seçiciyi eski durumuna geri döndür
-      if (selectElement) {
-        selectElement.value = vehicle.status;
-        selectElement.className = `status-select status-${vehicle.status.replace(/\s+/g, '')}`;
-      }
-      
-      const serviceList = ongoingServices.map(s => `• ${s.type} (${s.cost || 'Devam Ediyor'})`).join('\n');
-      
-      alert(
-        `⚠️ ARAÇ HENÜZ BAKIMDADIR!\n\n` +
-        `Plaka: ${vehicle.plate} (${vehicle.brand} ${vehicle.model})\n\n` +
-        `Bu aracın atölyede henüz tamamlanmamış servis/bakım işlemleri bulunmaktadır:\n${serviceList}\n\n` +
-        `⛔ Devam eden bakımı olan bir araç 'Müsait' (Teslime Hazır) durumuna alınamaz!\n\n` +
-        `Lütfen araç detayından 'Bakımı Tamamla' butonuna tıklayarak bakımı bitiriniz.`
-      );
-      return;
-    }
-  }
-
-  try {
-    const response = await fetch(`/api/vehicles/${vehicleId}/status`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ newStatus })
-    });
-
-    const data = await response.json();
-
-    if (!response.ok || !data.success) {
-      if (selectElement && vehicle) {
-        selectElement.value = vehicle.status;
-        selectElement.className = `status-select status-${vehicle.status.replace(/\s+/g, '')}`;
-      }
-      alert(`⚠️ İşlem Gerçekleştirilemedi: ${data.error || 'Bilinmeyen hata'}`);
-      return;
-    }
-
-    if (newStatus === 'Musait' && data.autoRepairedCount > 0) {
-      showToast(`✅ Araç 'Müsait' yapıldı! ${data.autoRepairedCount} adet aktif hasar kaydı otomatik olarak ONARILDI olarak güncellendi.`, 'success');
-    } else {
-      showToast(`Durum güncellendi: ${newStatus}`, 'info');
-    }
-
-    // Veritabanından güncel veriyi yeniden çek
-    await loadVehiclesFromDatabase();
-
-    // Eğer detay modalı açıksa onu da güncelle
-    if (selectedVehicleId === vehicleId) {
-      openVehicleDetail(vehicleId);
-    }
-  } catch (error) {
-    console.error('Durum değiştirilemedi:', error);
-    showToast('Durum güncellenirken hata oluştu!', 'danger');
-  }
-}
-
-// ---------------- 5. ARAMA VE FİLTRELEME ----------------
+// Arama veya filtre değiştiğinde sayfa numarasını otomatik 1'e sıfırlar
 function handleSearch() {
-  currentSearch = document.getElementById('search-input').value;
-  renderTable();
+  const input = document.getElementById('search-input');
+  currentSearch = input ? input.value : '';
+  pageState.workshop = 1;
+  renderWorkshopTable();
 }
 
 function setFilter(filterType) {
   currentFilter = filterType;
-  
-  // Tab butonlarının active sınıfını güncelle
-  document.querySelectorAll('.filter-tab').forEach(tab => {
-    if (tab.dataset.filter === filterType) {
-      tab.classList.add('active');
-    } else {
-      tab.classList.remove('active');
-    }
+  pageState.workshop = 1;
+  document.querySelectorAll('[data-filter]').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.filter === filterType);
   });
-
-  renderTable();
+  renderWorkshopTable();
 }
 
-// ---------------- 6. DETAY MODALINI AÇMA VE DOLDURMA ----------------
+// ---------------- 2. MÜŞTERİLER ----------------
+function getGroupedCustomers() {
+  const map = new Map();
+  allVehicles.forEach(v => {
+    const name = (v.customer || 'İsimsiz Müşteri').trim();
+    const phone = (v.phone || '').trim();
+    const key = name.toLowerCase();
+
+    if (!map.has(key)) {
+      map.set(key, { name, phone: phone || '—', vehicles: [] });
+    }
+    map.get(key).vehicles.push(v);
+  });
+  return Array.from(map.values());
+}
+
+function renderCustomers() {
+  const tbody = document.getElementById('customers-tbody');
+  const allGrouped = getGroupedCustomers();
+
+  updateSortIndicators('customers');
+
+  const activeCount = allGrouped.filter(c => c.vehicles.some(v => v.status === 'Bakimda' || v.status === 'Agir Hasarli')).length;
+  const multiCount = allGrouped.filter(c => c.vehicles.length > 1).length;
+
+  document.getElementById('cust-count-all').textContent = allGrouped.length;
+  document.getElementById('cust-count-active').textContent = activeCount;
+  document.getElementById('cust-count-multi').textContent = multiCount;
+
+  if (!tbody) return;
+
+  let filtered = allGrouped;
+  if (currentCustomerFilter === 'WITH_ACTIVE') {
+    filtered = filtered.filter(c => c.vehicles.some(v => v.status === 'Bakimda' || v.status === 'Agir Hasarli'));
+  } else if (currentCustomerFilter === 'MULTI') {
+    filtered = filtered.filter(c => c.vehicles.length > 1);
+  }
+
+  if (currentCustomerSearch) {
+    const q = currentCustomerSearch.toLowerCase();
+    filtered = filtered.filter(c =>
+      c.name.toLowerCase().includes(q) ||
+      c.phone.toLowerCase().includes(q) ||
+      c.vehicles.some(v => v.plate.toLowerCase().includes(q))
+    );
+  }
+
+  // Sıralama
+  const { key, dir } = sortState.customers;
+  const mult = dir === 'asc' ? 1 : -1;
+  filtered.sort((a, b) => {
+    if (key === 'count') return ((a.vehicles.length - b.vehicles.length) * mult) || a.name.localeCompare(b.name, 'tr');
+    return a.name.localeCompare(b.name, 'tr') * mult;
+  });
+
+  if (filtered.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="4" class="empty-cell">Eşleşen müşteri bulunamadı.</td></tr>';
+    renderPagination('customers-pagination', 'customers', 0);
+    return;
+  }
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  if (pageState.customers > totalPages) pageState.customers = totalPages;
+  const start = (pageState.customers - 1) * PAGE_SIZE;
+  const pageItems = filtered.slice(start, start + PAGE_SIZE);
+
+  tbody.innerHTML = pageItems.map(c => {
+    const linksHtml = c.vehicles.map(v => {
+      const heavyClass = v.status === 'Agir Hasarli' ? 'is-heavy' : '';
+      const deliveredTag = v.status === 'Teslim Edildi' ? '<span class="delivered-tag">Teslim edildi</span>' : '';
+      return `
+        <span>
+          <button type="button" class="inline-vehicle-link ${heavyClass}" onclick="openVehicleDetail(${v.id})">
+            ${escapeHtml(v.plate)} (${escapeHtml(v.brand)} ${escapeHtml(v.model)})
+          </button>${deliveredTag}
+        </span>
+      `;
+    }).join('');
+
+    return `
+      <tr>
+        <td style="font-weight: 600;">${escapeHtml(c.name)}</td>
+        <td class="num" style="color: var(--text-muted);">${escapeHtml(c.phone)}</td>
+        <td><div class="customer-vehicles-inline">${linksHtml}</div></td>
+        <td class="num">${c.vehicles.length} araç</td>
+      </tr>
+    `;
+  }).join('');
+
+  renderPagination('customers-pagination', 'customers', filtered.length);
+}
+
+function handleCustomerSearch() {
+  const input = document.getElementById('customer-search-input');
+  currentCustomerSearch = input ? input.value.trim() : '';
+  pageState.customers = 1;
+  renderCustomers();
+}
+
+function setCustomerFilter(filterType) {
+  currentCustomerFilter = filterType;
+  pageState.customers = 1;
+  document.querySelectorAll('[data-cust-filter]').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.custFilter === filterType);
+  });
+  renderCustomers();
+}
+
+// ---------------- 3. SERVİS GEÇMİŞİ (TESLİM EDİLEN ARAÇLAR) ----------------
+function getDeliveredWorkSummary(vehicle) {
+  const services = Array.isArray(vehicle.services) ? [...vehicle.services] : [];
+  services.sort((a, b) => (parseDateTs(b.date) - parseDateTs(a.date)) || (b.id - a.id));
+
+  const ignoreTypes = new Set(['araç teslimi', 'araç servis kabulü', 'hasar onarımı ve teslim öncesi kontrol']);
+  const realJobs = services.filter(s => !ignoreTypes.has((s.type || '').trim().toLowerCase()));
+
+  if (realJobs.length > 0) {
+    const unique = [];
+    realJobs.forEach(j => {
+      if (!unique.includes(j.type)) unique.push(j.type);
+    });
+    return unique.slice(0, 2).join(', ');
+  }
+
+  const repairedDamage = (vehicle.damages || []).find(d => d.part);
+  if (repairedDamage) return repairedDamage.part;
+
+  const fallback = services.find(s => (s.type || '').trim().toLowerCase() !== 'araç teslimi');
+  return fallback ? fallback.type : 'Araç teslimi';
+}
+
+function getDeliverySortKey(vehicle) {
+  const deliveryRecord = (vehicle.services || [])
+    .filter(s => (s.type || '').trim().toLowerCase() === 'araç teslimi')
+    .sort((a, b) => b.id - a.id)[0];
+
+  const dateStr = (deliveryRecord && deliveryRecord.date) || vehicle.delivery_date || vehicle.intake_date || vehicle.created_at;
+  return {
+    dateStr,
+    ts: parseDateTs(dateStr),
+    orderId: deliveryRecord ? deliveryRecord.id : vehicle.id
+  };
+}
+
+function renderHistory() {
+  const tbody = document.getElementById('history-tbody');
+  if (!tbody) return;
+
+  updateSortIndicators('history');
+
+  const delivered = allVehicles
+    .filter(v => v.status === 'Teslim Edildi')
+    .map(v => {
+      const sortInfo = getDeliverySortKey(v);
+      const costs = calculateVehicleCosts(v);
+      return {
+        vehicle: v,
+        work: getDeliveredWorkSummary(v),
+        costNum: costs.grandTotal,
+        cost: costs.grandTotal > 0 ? formatMoneyZero(costs.grandTotal) : '—',
+        deliveryDate: sortInfo.dateStr,
+        deliveryTs: sortInfo.ts,
+        orderId: sortInfo.orderId
+      };
+    });
+
+  const countEl = document.getElementById('hist-count-delivered');
+  if (countEl) countEl.textContent = delivered.length;
+
+  let filtered = delivered;
+  if (currentHistorySearch) {
+    const q = currentHistorySearch.toLowerCase();
+    filtered = filtered.filter(item =>
+      item.vehicle.plate.toLowerCase().includes(q) ||
+      item.vehicle.customer.toLowerCase().includes(q)
+    );
+  }
+
+  // Seçili sütuna göre sırala (varsayılan: teslim tarihi en yeniden eskiye)
+  const { key, dir } = sortState.history;
+  const mult = dir === 'asc' ? 1 : -1;
+  filtered.sort((a, b) => {
+    if (key === 'plate') return a.vehicle.plate.localeCompare(b.vehicle.plate, 'tr') * mult;
+    if (key === 'customer') return a.vehicle.customer.localeCompare(b.vehicle.customer, 'tr') * mult;
+    if (key === 'cost') return (a.costNum - b.costNum) * mult;
+    return ((a.deliveryTs - b.deliveryTs) * mult) || ((a.orderId - b.orderId) * mult);
+  });
+
+  if (filtered.length === 0) {
+    const emptyMsg = delivered.length === 0
+      ? 'Henüz teslim edilen araç bulunmuyor.'
+      : 'Aramaya uygun teslim kaydı bulunamadı.';
+    tbody.innerHTML = `<tr><td colspan="5" class="empty-cell">${emptyMsg}</td></tr>`;
+    renderPagination('history-pagination', 'history', 0);
+    return;
+  }
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  if (pageState.history > totalPages) pageState.history = totalPages;
+  const start = (pageState.history - 1) * PAGE_SIZE;
+  const pageItems = filtered.slice(start, start + PAGE_SIZE);
+
+  tbody.innerHTML = pageItems.map(item => {
+    const v = item.vehicle;
+    return `
+      <tr class="row-clickable" onclick="openVehicleDetail(${v.id})">
+        <td class="plate-cell">${renderPlateTag(v.plate)}</td>
+        <td>${escapeHtml(v.customer)}</td>
+        <td class="work-cell">${escapeHtml(item.work)}</td>
+        <td class="num" style="font-weight: ${item.cost === '—' ? '400' : '600'}; color: ${item.cost === '—' ? 'var(--text-muted)' : 'var(--text)'};">${escapeHtml(item.cost)}</td>
+        <td class="num" style="color: var(--text-muted);">${escapeHtml(formatShortDate(item.deliveryDate, true))}</td>
+      </tr>
+    `;
+  }).join('');
+
+  renderPagination('history-pagination', 'history', filtered.length);
+}
+
+function handleHistorySearch() {
+  const input = document.getElementById('history-search-input');
+  currentHistorySearch = input ? input.value.trim() : '';
+  pageState.history = 1;
+  renderHistory();
+}
+
+// ---------------- 4. ARAÇ DETAY MODALI, TÜRKÇE TARİHLER & MALİYET ÖZETİ ----------------
+function updateDetailDateHints() {
+  const intakeVal = document.getElementById('detail-intake-date').value;
+  const deliveryVal = document.getElementById('detail-delivery-date').value;
+  document.getElementById('detail-intake-text').textContent = formatShortDate(intakeVal, true);
+  document.getElementById('detail-delivery-text').textContent = formatShortDate(deliveryVal, true);
+}
+
+function updateAddDateHints() {
+  const intakeVal = document.getElementById('add-intake-date').value;
+  const deliveryVal = document.getElementById('add-delivery-date').value;
+  document.getElementById('add-intake-text').textContent = formatShortDate(intakeVal, true);
+  document.getElementById('add-delivery-text').textContent = formatShortDate(deliveryVal, true);
+}
+
 function openVehicleDetail(id) {
   const vehicle = allVehicles.find(v => v.id === id);
   if (!vehicle) return;
 
   selectedVehicleId = id;
+  const todayIso = getTodayIso();
 
   document.getElementById('detail-plate').textContent = vehicle.plate;
-  document.getElementById('detail-subtitle').textContent = `${vehicle.brand} ${vehicle.model} (${vehicle.year}) • Müşteri: ${vehicle.customer}`;
-  
-  document.getElementById('spec-year').textContent = `${vehicle.year} Model`;
-  document.getElementById('spec-km').textContent = vehicle.mileage;
-  document.getElementById('spec-fuel').textContent = `${vehicle.fuel_type} / ${vehicle.transmission}`;
-  document.getElementById('spec-phone').textContent = vehicle.phone;
-  document.getElementById('spec-vin').textContent = vehicle.vin;
+  document.getElementById('detail-vehicle-title').textContent = `${vehicle.brand} ${vehicle.model}`;
 
-  // Durum seçici ve dinamik renk
   const statusSelect = document.getElementById('detail-status-select');
   statusSelect.value = vehicle.status;
-  updateDetailStatusColor(vehicle.status);
 
-  // Hasar listesi
-  const damagesContainer = document.getElementById('detail-damages-list');
-  if (!vehicle.damages || vehicle.damages.length === 0) {
-    damagesContainer.innerHTML = '<p style="font-size: 12px; color: var(--text-muted); padding: 10px 0;">Bu araçta kayıtlı hasar bulunmuyor.</p>';
+  document.getElementById('detail-intake-date').value = vehicle.intake_date || vehicle.created_at || '';
+  document.getElementById('detail-delivery-date').value = vehicle.delivery_date || '';
+  updateDetailDateHints();
+
+  const days = getWorkshopDays(vehicle, todayIso);
+  const daysEl = document.getElementById('detail-days-label');
+  if (vehicle.status === 'Teslim Edildi') {
+    daysEl.textContent = vehicle.delivery_date
+      ? `Teslim edildi (${formatShortDate(vehicle.delivery_date, true)})`
+      : 'Teslim edildi';
+    daysEl.style.color = 'var(--text-muted)';
+  } else if (days !== null) {
+    const overdue = isVehicleOverdue(vehicle, todayIso);
+    const lateDelta = vehicle.delivery_date ? diffDays(todayIso, vehicle.delivery_date) : null;
+    daysEl.textContent = overdue && lateDelta < 0
+      ? `${days}. gün (${Math.abs(lateDelta)} gün gecikti)`
+      : `${days}. gün`;
+    daysEl.style.color = overdue ? 'var(--danger)' : 'var(--text)';
   } else {
-    damagesContainer.innerHTML = vehicle.damages.map(d => `
-      <div class="damage-item-card ${d.status === 'Aktif' ? 'is-active' : 'is-repaired'}">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px;">
-          <strong>${d.part}</strong>
-          <div>
-            <span class="badge">${d.severity} Hasar</span>
-            <span class="badge" style="margin-left: 5px;">${d.status === 'Onarıldı' ? '✅ Onarıldı' : '⚠️ Aktif'}</span>
-          </div>
-        </div>
-        <p style="font-size: 12px; margin-bottom: 5px;">${d.description}</p>
-        <div style="display: flex; justify-content: space-between; font-size: 11px; color: var(--text-secondary);">
-          <span>Kayıt: ${d.reported_date} ${d.repaired_date ? '• Onarım: ' + d.repaired_date : ''}</span>
-          ${d.status === 'Aktif' ? `<button class="btn btn-sm btn-primary" onclick="repairDamage(${d.id})">Hasarı Onar</button>` : ''}
-        </div>
-      </div>
-    `).join('');
+    daysEl.textContent = 'Teslime hazır';
+    daysEl.style.color = 'var(--accent)';
   }
 
-  // Servis geçmişi listesi (Tamamlandı / Devam Ediyor rozeti ve Bakımı Tamamla butonu eklendi)
-  const servicesContainer = document.getElementById('detail-services-list');
-  if (!vehicle.services || vehicle.services.length === 0) {
-    servicesContainer.innerHTML = '<p style="font-size: 12px; color: var(--text-muted); padding: 10px 0;">Kayıtlı servis geçmişi yok.</p>';
+  const deliverBtn = document.getElementById('detail-deliver-btn');
+  if (deliverBtn) {
+    deliverBtn.style.display = vehicle.status === 'Musait' ? 'inline-flex' : 'none';
+  }
+
+  document.getElementById('spec-customer').textContent = vehicle.customer;
+  document.getElementById('spec-phone').textContent = vehicle.phone;
+  document.getElementById('spec-year').textContent = vehicle.year;
+  document.getElementById('spec-km').textContent = vehicle.mileage;
+  document.getElementById('spec-fuel').textContent = `${vehicle.fuel_type} / ${vehicle.transmission}`;
+  document.getElementById('spec-vin').textContent = vehicle.vin;
+
+  document.getElementById('inline-damage-form').style.display = 'none';
+  document.getElementById('inline-service-form').style.display = 'none';
+
+  // Hasar kayıtları (yeniden eskiye)
+  const damagesContainer = document.getElementById('detail-damages-list');
+  const damages = [...(vehicle.damages || [])].sort((a, b) => (parseDateTs(b.reported_date) - parseDateTs(a.reported_date)) || (b.id - a.id));
+
+  if (damages.length === 0) {
+    damagesContainer.innerHTML = '<div class="empty-note">Kayıtlı hasar bulunmuyor.</div>';
   } else {
-    servicesContainer.innerHTML = vehicle.services.map(s => {
-      const isDone = s.status === 'Tamamlandı';
-      const statusBadge = isDone 
-        ? '<span class="service-status-badge service-status-completed">✅ Tamamlandı</span>' 
-        : '<span class="service-status-badge service-status-ongoing">🟡 Devam Ediyor</span>';
-      
-      const completeBtn = !isDone 
-        ? `<button class="btn-complete-service" onclick="completeService(${s.id})">✅ Bakımı Tamamla & Teslime Hazırla</button>`
-        : '';
+    damagesContainer.innerHTML = damages.map(d => {
+      const isRepaired = d.status === 'Onarıldı';
+      const costText = formatMoney(d.cost_estimate);
+      const stateClass = !isRepaired && d.severity === 'Ağır'
+        ? 'is-danger'
+        : isRepaired
+          ? 'is-accent'
+          : '';
 
       return `
-        <div class="service-item-card">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
-            <div style="display: flex; align-items: center; gap: 8px;">
-              <strong>🔧 ${s.type}</strong>
-              ${statusBadge}
+        <div class="record-row">
+          <div class="record-main">
+            <div class="record-head">
+              <span class="record-title">${escapeHtml(d.part)}</span>
+              <span class="record-state ${stateClass}">${escapeHtml(d.severity)}</span>
+              <span class="record-state ${isRepaired ? 'is-accent' : ''}">${escapeHtml(d.status)}</span>
             </div>
-            <span style="font-weight: 700; font-size: 12px;">${s.cost}</span>
+            ${d.description ? `<div class="record-desc">${escapeHtml(d.description)}</div>` : ''}
+            <div class="record-meta">
+              <span>Kayıt: ${escapeHtml(formatShortDate(d.reported_date, true))}</span>
+              ${d.repaired_date ? `<span>Onarım: ${escapeHtml(formatShortDate(d.repaired_date, true))}</span>` : ''}
+            </div>
           </div>
-          <p style="font-size: 12px; color: var(--text-secondary); margin-bottom: 6px;">${s.details}</p>
-          <div style="display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: var(--text-muted);">
-            <span>📅 ${s.date} ${s.technician ? '• ' + s.technician : ''}</span>
-            ${completeBtn}
+          <div class="record-side">
+            ${costText !== '—' ? `<span class="record-amount">${escapeHtml(costText)}</span>` : ''}
+            ${!isRepaired ? `<button type="button" class="btn btn-secondary btn-sm" onclick="repairDamage(${d.id})">Onarıldı işaretle</button>` : ''}
           </div>
         </div>
       `;
     }).join('');
+  }
+
+  // Servis ve bakım kayıtları (yeniden eskiye)
+  const servicesContainer = document.getElementById('detail-services-list');
+  const services = [...(vehicle.services || [])].sort((a, b) => (parseDateTs(b.date) - parseDateTs(a.date)) || (b.id - a.id));
+
+  if (services.length === 0) {
+    servicesContainer.innerHTML = '<div class="empty-note">Servis kaydı bulunmuyor.</div>';
+  } else {
+    servicesContainer.innerHTML = services.map(s => {
+      const isDone = s.status === 'Tamamlandı';
+      const costText = formatMoney(s.cost);
+
+      return `
+        <div class="record-row">
+          <div class="record-main">
+            <div class="record-head">
+              <span class="record-title">${escapeHtml(s.type)}</span>
+              <span class="record-state ${isDone ? 'is-accent' : ''}">${escapeHtml(s.status)}</span>
+            </div>
+            ${s.details ? `<div class="record-desc">${escapeHtml(s.details)}</div>` : ''}
+            <div class="record-meta">
+              <span>${escapeHtml(formatShortDate(s.date, true))}</span>
+              ${s.technician ? `<span>${escapeHtml(s.technician)}</span>` : ''}
+            </div>
+          </div>
+          <div class="record-side">
+            ${costText !== '—' ? `<span class="record-amount">${escapeHtml(costText)}</span>` : ''}
+            ${!isDone ? `<button type="button" class="btn btn-primary btn-sm" onclick="completeService(${s.id})">Bakımı tamamla</button>` : ''}
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  // Maliyet özeti (çift sayım kontrollü)
+  const costs = calculateVehicleCosts(vehicle);
+  document.getElementById('cost-damage-total').textContent = formatMoneyZero(costs.damageTotal);
+  document.getElementById('cost-service-total').textContent = formatMoneyZero(costs.serviceTotal);
+  document.getElementById('cost-grand-total').textContent = formatMoneyZero(costs.grandTotal);
+
+  const overlapNoteEl = document.getElementById('cost-overlap-note');
+  if (costs.hasOverlap) {
+    overlapNoteEl.textContent = 'Not: Hasar tahmini ile eşleşen bakım tutarları Genel Toplam hesabında çift sayılmamıştır.';
+    overlapNoteEl.style.display = 'block';
+  } else {
+    overlapNoteEl.style.display = 'none';
   }
 
   document.getElementById('detail-modal').classList.add('open');
@@ -500,55 +942,294 @@ function closeDetailModal() {
   selectedVehicleId = null;
 }
 
-function handleDetailStatusChange() {
+// ---------------- İŞ EMRİ YAZDIRMA (HARİCİ KÜTÜPHANESİZ) ----------------
+function printWorkOrder() {
+  const vehicle = allVehicles.find(v => v.id === selectedVehicleId);
+  if (!vehicle) return;
+
+  const printArea = document.getElementById('print-work-order');
+  if (!printArea) return;
+
+  const costs = calculateVehicleCosts(vehicle);
+  const damages = [...(vehicle.damages || [])].sort((a, b) => (parseDateTs(b.reported_date) - parseDateTs(a.reported_date)) || (b.id - a.id));
+  const services = [...(vehicle.services || [])].sort((a, b) => (parseDateTs(b.date) - parseDateTs(a.date)) || (b.id - a.id));
+
+  const damagesRows = damages.length === 0
+    ? '<tr><td colspan="4">Kayıtlı hasar bulunmuyor.</td></tr>'
+    : damages.map(d => `
+        <tr>
+          <td>${escapeHtml(d.part)}${d.description ? `<div style="font-size: 9pt; color: #555;">${escapeHtml(d.description)}</div>` : ''}</td>
+          <td>${escapeHtml(d.severity)}</td>
+          <td>${escapeHtml(d.status)}</td>
+          <td class="pwo-num">${escapeHtml(formatMoney(d.cost_estimate))}</td>
+        </tr>
+      `).join('');
+
+  const servicesRows = services.length === 0
+    ? '<tr><td colspan="5">Kayıtlı servis işlemi bulunmuyor.</td></tr>'
+    : services.map(s => `
+        <tr>
+          <td>${escapeHtml(formatShortDate(s.date, true))}</td>
+          <td>${escapeHtml(s.type)}${s.details ? `<div style="font-size: 9pt; color: #555;">${escapeHtml(s.details)}</div>` : ''}</td>
+          <td>${escapeHtml(s.technician || 'Atölye')}</td>
+          <td>${escapeHtml(s.status)}</td>
+          <td class="pwo-num">${escapeHtml(formatMoney(s.cost))}</td>
+        </tr>
+      `).join('');
+
+  printArea.innerHTML = `
+    <div class="pwo-header">
+      <div>
+        <div class="pwo-brand">Tüzen Otomotiv</div>
+        <div class="pwo-doc-title">Araç Servis ve Ekspertiz İş Emri</div>
+      </div>
+      <div class="pwo-meta-right">
+        <div>İş Emri No: #${vehicle.id}</div>
+        <div>Yazdırma Tarihi: ${escapeHtml(formatShortDate(getTodayIso(), true))}</div>
+        <div>Durum: ${escapeHtml(getStatusLabel(vehicle.status))}</div>
+      </div>
+    </div>
+
+    <div class="pwo-grid">
+      <div class="pwo-field"><span>Plaka</span><strong>${escapeHtml(vehicle.plate)}</strong></div>
+      <div class="pwo-field"><span>Araç</span><strong>${escapeHtml(vehicle.brand)} ${escapeHtml(vehicle.model)} (${escapeHtml(vehicle.year)})</strong></div>
+      <div class="pwo-field"><span>Kilometre</span><strong>${escapeHtml(vehicle.mileage)}</strong></div>
+      <div class="pwo-field"><span>Müşteri</span><strong>${escapeHtml(vehicle.customer)}</strong></div>
+      <div class="pwo-field"><span>Telefon</span><strong>${escapeHtml(vehicle.phone)}</strong></div>
+      <div class="pwo-field"><span>Şasi No (VIN)</span><strong>${escapeHtml(vehicle.vin)}</strong></div>
+      <div class="pwo-field"><span>Yakıt / Şanzıman</span><strong>${escapeHtml(vehicle.fuel_type)} / ${escapeHtml(vehicle.transmission)}</strong></div>
+      <div class="pwo-field"><span>Giriş Tarihi</span><strong>${escapeHtml(formatShortDate(vehicle.intake_date || vehicle.created_at, true))}</strong></div>
+      <div class="pwo-field"><span>Teslim Tarihi</span><strong>${escapeHtml(formatShortDate(vehicle.delivery_date, true))}</strong></div>
+    </div>
+
+    <div class="pwo-section-title">Hasar Kayıtları</div>
+    <table class="pwo-table">
+      <thead>
+        <tr>
+          <th>Hasarlı Bölge ve Açıklama</th>
+          <th>Derece</th>
+          <th>Durum</th>
+          <th class="pwo-num">Tahmini Tutar</th>
+        </tr>
+      </thead>
+      <tbody>${damagesRows}</tbody>
+    </table>
+
+    <div class="pwo-section-title">Servis ve Bakım Kayıtları</div>
+    <table class="pwo-table">
+      <thead>
+        <tr>
+          <th>Tarih</th>
+          <th>Yapılan İşlem ve Notlar</th>
+          <th>Teknisyen</th>
+          <th>Durum</th>
+          <th class="pwo-num">Tutar</th>
+        </tr>
+      </thead>
+      <tbody>${servicesRows}</tbody>
+    </table>
+
+    <div class="pwo-costs">
+      <div class="pwo-cost-line"><span>Hasar Toplamı</span><span>${escapeHtml(formatMoneyZero(costs.damageTotal))}</span></div>
+      <div class="pwo-cost-line"><span>Bakım Toplamı</span><span>${escapeHtml(formatMoneyZero(costs.serviceTotal))}</span></div>
+      <div class="pwo-cost-line pwo-cost-grand"><span>Genel Toplam</span><span>${escapeHtml(formatMoneyZero(costs.grandTotal))}</span></div>
+      ${costs.hasOverlap ? '<div class="pwo-cost-note">* Hasar tahmini ile eşleşen bakım kalemleri çift sayılmamıştır.</div>' : ''}
+    </div>
+
+    <div class="pwo-signatures">
+      <div class="pwo-sig-box">Servis Yetkilisi İmza</div>
+      <div class="pwo-sig-box">Müşteri Teslim İmza</div>
+    </div>
+  `;
+
+  window.print();
+}
+
+function copyVinToClipboard() {
+  const vinEl = document.getElementById('spec-vin');
+  if (!vinEl || !vinEl.textContent || vinEl.textContent === '—') return;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(vinEl.textContent.trim())
+      .then(() => showToast('Şasi numarası kopyalandı.'))
+      .catch(() => {});
+  }
+}
+
+async function handleDetailDateChange() {
+  if (!selectedVehicleId) return;
+  updateDetailDateHints();
+
+  const intake_date = document.getElementById('detail-intake-date').value;
+  const delivery_date = document.getElementById('detail-delivery-date').value;
+
+  try {
+    const res = await fetch(`/api/vehicles/${selectedVehicleId}/dates`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ intake_date, delivery_date })
+    });
+    if (res.ok) {
+      showToast('Tarihler güncellendi.');
+      await loadVehiclesFromDatabase();
+      openVehicleDetail(selectedVehicleId);
+    }
+  } catch (error) {
+    console.error(error);
+    showToast('Tarihler güncellenemedi.', 'danger');
+  }
+}
+
+async function handleDetailStatusChange() {
   const select = document.getElementById('detail-status-select');
   const newStatus = select.value;
   const vehicle = allVehicles.find(v => v.id === selectedVehicleId);
+  if (!vehicle) return;
 
-  // KULLANICI KURALI: Eğer araç Müsait yapılmak isteniyorsa ama devam eden bakımı varsa ENGELLE & UYARI VER!
-  if (newStatus === 'Musait' && vehicle) {
-    const ongoingServices = vehicle.services 
-      ? vehicle.services.filter(s => s.status !== 'Tamamlandı') 
-      : [];
-
+  // Devam eden bakım varsa teslime hazır durumuna geçişi engelle
+  if (newStatus === 'Musait') {
+    const ongoingServices = (vehicle.services || []).filter(s => s.status !== 'Tamamlandı');
     if (ongoingServices.length > 0) {
-      // Seçiciyi eski durumuna geri döndür
       select.value = vehicle.status;
-      updateDetailStatusColor(vehicle.status);
+      const listHtml = ongoingServices.map(s => `
+        <li>
+          <span>${escapeHtml(s.type)}</span>
+          <span class="num">${escapeHtml(formatMoney(s.cost))}</span>
+        </li>
+      `).join('');
 
-      const serviceList = ongoingServices.map(s => `• ${s.type} (${s.cost || 'Devam Ediyor'})`).join('\n');
-
-      alert(
-        `⚠️ ARAÇ HENÜZ BAKIMDADIR!\n\n` +
-        `Plaka: ${vehicle.plate} (${vehicle.brand} ${vehicle.model})\n\n` +
-        `Bu aracın atölyede henüz tamamlanmamış servis/bakım işlemleri bulunmaktadır:\n${serviceList}\n\n` +
-        `⛔ Devam eden bakımı olan bir araç 'Müsait' (Teslime Hazır) durumuna alınamaz!\n\n` +
-        `Lütfen aşağıdaki 'Bakımı Tamamla & Teslime Hazırla' butonuna tıklayarak işlemi tamamlayınız.`
-      );
+      await showAppDialog({
+        title: 'Devam eden bakım mevcut',
+        bodyHtml: `
+          <p class="dialog-text">Bu araçta tamamlanmamış servis işlemleri var. Devam eden bakımlar kapatılmadan araç teslime hazır durumuna alınamaz.</p>
+          <ul class="dialog-list">${listHtml}</ul>
+          <p class="dialog-note">Aşağıdaki listeden ilgili işlemi tamamlayıp tekrar deneyin.</p>
+        `,
+        confirmText: 'Tamam'
+      });
       return;
     }
   }
 
-  updateDetailStatusColor(newStatus);
-  if (selectedVehicleId) {
-    handleStatusChange(selectedVehicleId, newStatus, select);
+  try {
+    const response = await fetch(`/api/vehicles/${selectedVehicleId}/status`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ newStatus })
+    });
+    const data = await response.json();
+
+    if (!response.ok || !data.success) {
+      select.value = vehicle.status;
+      await showAppDialog({
+        title: 'İşlem tamamlanamadı',
+        bodyHtml: `<p class="dialog-text">${escapeHtml(data.error || 'Bilinmeyen hata')}</p>`,
+        confirmText: 'Kapat'
+      });
+      return;
+    }
+
+    if (newStatus === 'Musait' && data.autoRepairedCount > 0) {
+      showToast(`Araç teslime hazır yapıldı, ${data.autoRepairedCount} aktif hasar onarıldı.`);
+    } else {
+      showToast(`Durum güncellendi: ${getStatusLabel(newStatus)}`);
+    }
+
+    await loadVehiclesFromDatabase();
+    openVehicleDetail(selectedVehicleId);
+  } catch (error) {
+    console.error(error);
+    showToast('Durum güncellenemedi.', 'danger');
   }
 }
 
-// ---------------- 7. YENİ HASAR VE YENİ SERVİS EKLEME ----------------
+async function confirmDeliverVehicle(vehicleId) {
+  const vehicle = allVehicles.find(v => v.id === vehicleId);
+  if (!vehicle || vehicle.status !== 'Musait') return;
+
+  const confirmed = await showAppDialog({
+    title: 'Araç teslim onayı',
+    bodyHtml: `
+      <p class="dialog-text"><strong>${escapeHtml(vehicle.plate)}</strong> plakalı araç, <strong>${escapeHtml(vehicle.customer)}</strong> adına teslim edilecek.</p>
+      <p class="dialog-note">Araç atölye listesinden çıkarılır ve teslim tarihiyle birlikte servis geçmişine kaydedilir. Araç, müşteri ve işlem kayıtları silinmez.</p>
+    `,
+    confirmText: 'Teslim et',
+    cancelText: 'Vazgeç',
+    confirmClass: 'btn-primary'
+  });
+
+  if (!confirmed) return;
+
+  try {
+    const res = await fetch(`/api/vehicles/${vehicle.id}/deliver`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' }
+    });
+    const data = await res.json();
+
+    if (!res.ok || !data.success) {
+      showToast(data.error || 'Teslim işlemi tamamlanamadı.', 'danger');
+      return;
+    }
+
+    if (selectedVehicleId === vehicle.id) {
+      closeDetailModal();
+    }
+
+    await loadVehiclesFromDatabase();
+    showToast(`${vehicle.plate} teslim edildi.`);
+  } catch (error) {
+    console.error(error);
+    showToast('Teslim işlemi sırasında hata oluştu.', 'danger');
+  }
+}
+
+async function deleteSelectedVehicle() {
+  const vehicle = allVehicles.find(v => v.id === selectedVehicleId);
+  if (!vehicle) return;
+
+  const confirmed = await showAppDialog({
+    title: 'Araç kaydını sil',
+    bodyHtml: `<p class="dialog-text"><strong>${escapeHtml(vehicle.plate)}</strong> plakalı aracı ve ilişkili tüm hasar ve servis kayıtlarını silmek istediğinize emin misiniz?</p>`,
+    confirmText: 'Sil',
+    cancelText: 'Vazgeç',
+    confirmClass: 'btn-danger'
+  });
+
+  if (confirmed) {
+    try {
+      await fetch(`/api/vehicles/${vehicle.id}`, { method: 'DELETE' });
+      closeDetailModal();
+      showToast(`${vehicle.plate} silindi.`);
+      await loadVehiclesFromDatabase();
+    } catch (error) {
+      console.error(error);
+      showToast('Kayıt silinemedi.', 'danger');
+    }
+  }
+}
+
+// ---------------- 5. HASAR & SERVİS EKLEME / TAMAMLAMA ----------------
 function toggleAddDamageForm() {
   const form = document.getElementById('inline-damage-form');
-  form.style.display = form.style.display === 'none' ? 'block' : 'none';
+  const isOpening = form.style.display === 'none';
+  form.style.display = isOpening ? 'block' : 'none';
+  if (isOpening) {
+    document.getElementById('quick-damage-preset').value = '';
+    document.getElementById('new-dmg-part').value = '';
+    document.getElementById('new-dmg-cost').value = '';
+    document.getElementById('new-dmg-desc').value = '';
+  }
 }
 
 async function submitNewDamage() {
   const part = document.getElementById('new-dmg-part').value.trim();
   const severity = document.getElementById('new-dmg-severity').value;
-  const cost = document.getElementById('new-dmg-cost').value.trim();
+  const cost = document.getElementById('new-dmg-cost').value.replace(/₺/g, '').trim();
   const desc = document.getElementById('new-dmg-desc').value.trim();
 
   if (!part) {
-    alert('Lütfen hasarlı parçayı yazın.');
+    showToast('Hasarlı bölgeyi yazın.', 'danger');
+    document.getElementById('new-dmg-part').focus();
     return;
   }
 
@@ -564,39 +1245,48 @@ async function submitNewDamage() {
         description: desc
       })
     });
-
-    showToast('Yeni hasar kaydı SQLite veritabanına eklendi.', 'warning');
+    showToast('Hasar kaydı eklendi.');
     toggleAddDamageForm();
     await loadVehiclesFromDatabase();
     openVehicleDetail(selectedVehicleId);
   } catch (error) {
     console.error(error);
+    showToast('Hasar kaydı eklenemedi.', 'danger');
   }
 }
 
 async function repairDamage(damageId) {
   try {
     await fetch(`/api/damages/${damageId}/repair`, { method: 'PUT' });
-    showToast('Hasar onarıldı olarak kaydedildi.', 'success');
+    showToast('Hasar onarıldı olarak işaretlendi.');
     await loadVehiclesFromDatabase();
     openVehicleDetail(selectedVehicleId);
   } catch (error) {
     console.error(error);
+    showToast('Hasar güncellenemedi.', 'danger');
   }
 }
 
 function toggleAddServiceForm() {
   const form = document.getElementById('inline-service-form');
-  form.style.display = form.style.display === 'none' ? 'block' : 'none';
+  const isOpening = form.style.display === 'none';
+  form.style.display = isOpening ? 'block' : 'none';
+  if (isOpening) {
+    document.getElementById('quick-service-preset').value = '';
+    document.getElementById('new-srv-type').value = '';
+    document.getElementById('new-srv-cost').value = '';
+    document.getElementById('new-srv-details').value = '';
+  }
 }
 
 async function submitNewService() {
   const type = document.getElementById('new-srv-type').value.trim();
-  const cost = document.getElementById('new-srv-cost').value.trim();
+  const cost = document.getElementById('new-srv-cost').value.replace(/₺/g, '').trim();
   const details = document.getElementById('new-srv-details').value.trim();
 
   if (!type) {
-    alert('Lütfen servis işlemini yazın.');
+    showToast('İşlem adını yazın.', 'danger');
+    document.getElementById('new-srv-type').focus();
     return;
   }
 
@@ -612,17 +1302,102 @@ async function submitNewService() {
         status: 'Devam Ediyor'
       })
     });
-
-    showToast('Yeni servis kaydı işlendi.', 'success');
+    showToast('Servis kaydı eklendi.');
     toggleAddServiceForm();
     await loadVehiclesFromDatabase();
     openVehicleDetail(selectedVehicleId);
   } catch (error) {
     console.error(error);
+    showToast('Servis kaydı eklenemedi.', 'danger');
   }
 }
 
-// ---------------- 8. ARAÇ MARKA VE MODEL KATALOĞU (SEÇMELİ VE YAZMALI) ----------------
+async function completeService(serviceId) {
+  try {
+    const res = await fetch(`/api/services/${serviceId}/complete`, { method: 'PUT' });
+    if (res.ok) {
+      showToast('Bakım tamamlandı.');
+      await loadVehiclesFromDatabase();
+      if (selectedVehicleId) {
+        const vehicle = allVehicles.find(v => v.id === selectedVehicleId);
+        const ongoing = (vehicle && vehicle.services)
+          ? vehicle.services.filter(s => s.status !== 'Tamamlandı')
+          : [];
+        if (ongoing.length === 0 && vehicle && vehicle.status !== 'Musait') {
+          const shouldReady = await showAppDialog({
+            title: 'Tüm bakımlar tamamlandı',
+            bodyHtml: `<p class="dialog-text"><strong>${escapeHtml(vehicle.plate)}</strong> için devam eden işlem kalmadı. Aracı teslime hazır durumuna almak ister misiniz?</p>`,
+            confirmText: 'Teslime hazır yap',
+            cancelText: 'Şimdilik kalsın'
+          });
+          if (shouldReady) {
+            await fetch(`/api/vehicles/${selectedVehicleId}/status`, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ newStatus: 'Musait' })
+            });
+            await loadVehiclesFromDatabase();
+          }
+        }
+        openVehicleDetail(selectedVehicleId);
+      }
+    }
+  } catch (error) {
+    console.error(error);
+    showToast('İşlem tamamlanamadı.', 'danger');
+  }
+}
+
+// ---------------- 6. HAZIR ŞABLONLAR (CÜMLE DÜZENİNDE) ----------------
+function applyServicePreset(key) {
+  const typeEl = document.getElementById('new-srv-type');
+  const costEl = document.getElementById('new-srv-cost');
+  const detailsEl = document.getElementById('new-srv-details');
+  if (!key || !typeEl || !costEl || !detailsEl) return;
+
+  const presets = {
+    '15k': { type: '15.000 km periyodik bakım', cost: '4.500 ₺', details: 'Motor yağı (5W-30 tam sentetik), yağ, hava ve polen filtresi değişimi. Sıvı kontrolleri.' },
+    '60k': { type: '60.000 km ağır bakım', cost: '14.500 ₺', details: 'Triger seti, devirdaim pompası, fren hidroliği, bujiler ve tüm filtreler yenilendi.' },
+    '100k': { type: '100.000 km genel revizyon', cost: '18.000 ₺', details: 'Şanzıman yağı ve filtresi, V-kayışı, antifriz değişimi ve alt takım kontrolü.' },
+    '300k': { type: '300.000 km kapsamlı bakım', cost: '28.500 ₺', details: 'Enjektör temizliği, DPF rejenerasyonu, turbo basınç testi, kayış ve filtre yenilemesi.' },
+    'brake': { type: 'Fren sistemi ve balata değişimi', cost: '3.800 ₺', details: 'Ön ve arka fren balataları yenilendi, diskler taşlandı ve hidrolik yağı tazelendi.' },
+    'ac': { type: 'Klima bakımı ve gaz dolumu', cost: '2.200 ₺', details: 'R134a gaz dolumu, polen filtresi değişimi ve kanal temizliği.' },
+    'front': { type: 'Ön takım ve süspansiyon revizyonu', cost: '8.500 ₺', details: 'Salıncak burçları, rot başları, Z-rotlar, amortisör takozları ve rot-balans ayarı.' },
+    'checkup': { type: 'Genel ekspertiz ve kontrol', cost: '3.000 ₺', details: 'Mekanik, elektronik arıza teşhis ve boya mikron ölçüm kontrolleri.' }
+  };
+
+  if (presets[key]) {
+    typeEl.value = presets[key].type;
+    costEl.value = presets[key].cost;
+    detailsEl.value = presets[key].details;
+  }
+}
+
+function applyDamagePreset(key) {
+  const partEl = document.getElementById('new-dmg-part');
+  const sevEl = document.getElementById('new-dmg-severity');
+  const costEl = document.getElementById('new-dmg-cost');
+  const descEl = document.getElementById('new-dmg-desc');
+  if (!key || !partEl) return;
+
+  const presets = {
+    'bumper_scratch': { part: 'Ön ve arka tampon', sev: 'Hafif', cost: '2.500 ₺', desc: 'Tampon köşesinde sürtme ve çizik. Lokal boya ve plastik onarım.' },
+    'fender_dent': { part: 'Çamurluk', sev: 'Orta', cost: '3.500 ₺', desc: 'Çamurluk sacında göçük ve sürtme. Boyasız göçük düzeltme (PDR).' },
+    'hood_stone': { part: 'Motor kaputu', sev: 'Hafif', cost: '3.000 ₺', desc: 'Taş vurukları ve hafif ezilme. Rötuş ve lokal onarım.' },
+    'door_park': { part: 'Kapı sacı', sev: 'Orta', cost: '4.000 ₺', desc: 'Otopark sürtmesi kaynaklı sac ezilmesi. Düzeltme ve lokal boya.' },
+    'heavy_crash': { part: 'Ön panel ve şasi', sev: 'Ağır', cost: '45.000 ₺', desc: 'Ön çarpışma sonucu şasi ucu ve travers eğikliği. Robotlu şasi tezgahı işlemi.' },
+    'mechanic_wear': { part: 'Mekanik ve yürüyen aksam', sev: 'Orta', cost: '7.500 ₺', desc: 'Kontrollerde mekanik aşınma tespit edildi. Parça revizyonu gerekli.' }
+  };
+
+  if (presets[key]) {
+    partEl.value = presets[key].part;
+    if (sevEl) sevEl.value = presets[key].sev;
+    if (costEl) costEl.value = presets[key].cost;
+    if (descEl) descEl.value = presets[key].desc;
+  }
+}
+
+// ---------------- 7. ARAÇ MARKA & MODEL KATALOĞU ----------------
 const CAR_CATALOG = {
   "Alfa Romeo": ["Giulietta", "Giulia", "Stelvio", "Tonale", "147", "156", "159", "MiTo", "4C"],
   "Audi": ["A1", "A3 Sedan", "A3 Sportback", "A4 Sedan", "A4 Avant", "A5 Coupe", "A5 Sportback", "A6 Sedan", "A6 Avant", "A7 Sportback", "A8", "Q2", "Q3", "Q3 Sportback", "Q5", "Q7", "Q8", "Q8 e-tron", "e-tron GT", "TT", "R8", "RS3", "RS6"],
@@ -672,13 +1447,12 @@ function initCarCatalog() {
   const brandSelect = document.getElementById('add-brand-select');
   if (!brandSelect) return;
 
-  const brands = Object.keys(CAR_CATALOG).sort((a, b) => a.localeCompare('tr'));
+  const brands = Object.keys(CAR_CATALOG).sort((a, b) => a.localeCompare(b, 'tr'));
   brandSelect.innerHTML = `
-    <option value="">-- Marka Seçiniz (${brands.length} Marka) --</option>
-    ${brands.map(b => `<option value="${b}">${b}</option>`).join('')}
-    <option value="__MANUAL__">✏️ Diğer (Listede Yoksa Elle Yaz)...</option>
+    <option value="">Marka seçin</option>
+    ${brands.map(b => `<option value="${escapeHtml(b)}">${escapeHtml(b)}</option>`).join('')}
+    <option value="__MANUAL__">Diğer (elle yaz)</option>
   `;
-
   resetModelSelect();
 }
 
@@ -686,7 +1460,7 @@ function resetModelSelect() {
   const modelSelect = document.getElementById('add-model-select');
   if (!modelSelect) return;
   modelSelect.disabled = true;
-  modelSelect.innerHTML = '<option value="">-- Önce Marka Seçiniz --</option>';
+  modelSelect.innerHTML = '<option value="">Önce marka seçin</option>';
 }
 
 function onBrandSelectChange(brand) {
@@ -700,7 +1474,7 @@ function onBrandSelectChange(brand) {
     brandInput.style.display = 'block';
     brandInput.value = '';
     brandInput.focus();
-    if (toggleBtn) toggleBtn.textContent = '📋 Listeden Seç';
+    if (toggleBtn) toggleBtn.textContent = 'Listeden seç';
     enableModelForManual();
     return;
   }
@@ -719,19 +1493,17 @@ function onBrandSelectChange(brand) {
   modelSelect.style.display = 'block';
   if (modelInput) modelInput.style.display = 'none';
   isModelManualMode = false;
-  if (modelToggle) modelToggle.textContent = '✏️ Elle Yaz';
+  if (modelToggle) modelToggle.textContent = 'Elle yaz';
 
   modelSelect.innerHTML = `
-    <option value="">-- Model Seçiniz (${models.length} Model) --</option>
-    ${models.map(m => `<option value="${m}">${m}</option>`).join('')}
-    <option value="__MANUAL__">✏️ Diğer (Listede Yoksa Elle Yaz)...</option>
+    <option value="">Model seçin</option>
+    ${models.map(m => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`).join('')}
+    <option value="__MANUAL__">Diğer (elle yaz)</option>
   `;
 }
 
 function onModelSelectChange(model) {
-  if (model === '__MANUAL__') {
-    toggleModelMode(true);
-  }
+  if (model === '__MANUAL__') toggleModelMode(true);
 }
 
 function toggleBrandMode(forceManual = null) {
@@ -739,28 +1511,21 @@ function toggleBrandMode(forceManual = null) {
   const brandInput = document.getElementById('add-brand-input');
   const toggleBtn = document.getElementById('btn-toggle-brand');
 
-  if (forceManual !== null) {
-    isBrandManualMode = forceManual;
-  } else {
-    isBrandManualMode = !isBrandManualMode;
-  }
+  isBrandManualMode = forceManual !== null ? forceManual : !isBrandManualMode;
 
   if (isBrandManualMode) {
     brandSelect.style.display = 'none';
     brandInput.style.display = 'block';
     brandInput.focus();
-    if (toggleBtn) toggleBtn.textContent = '📋 Listeden Seç';
+    if (toggleBtn) toggleBtn.textContent = 'Listeden seç';
     enableModelForManual();
   } else {
     brandSelect.style.display = 'block';
     brandInput.style.display = 'none';
     if (brandSelect.value === '__MANUAL__') brandSelect.value = '';
-    if (toggleBtn) toggleBtn.textContent = '✏️ Elle Yaz';
-    if (brandSelect.value) {
-      onBrandSelectChange(brandSelect.value);
-    } else {
-      resetModelSelect();
-    }
+    if (toggleBtn) toggleBtn.textContent = 'Elle yaz';
+    if (brandSelect.value) onBrandSelectChange(brandSelect.value);
+    else resetModelSelect();
   }
 }
 
@@ -769,22 +1534,18 @@ function toggleModelMode(forceManual = null) {
   const modelInput = document.getElementById('add-model-input');
   const toggleBtn = document.getElementById('btn-toggle-model');
 
-  if (forceManual !== null) {
-    isModelManualMode = forceManual;
-  } else {
-    isModelManualMode = !isModelManualMode;
-  }
+  isModelManualMode = forceManual !== null ? forceManual : !isModelManualMode;
 
   if (isModelManualMode) {
     modelSelect.style.display = 'none';
     modelInput.style.display = 'block';
     modelInput.focus();
-    if (toggleBtn) toggleBtn.textContent = '📋 Listeden Seç';
+    if (toggleBtn) toggleBtn.textContent = 'Listeden seç';
   } else {
     modelSelect.style.display = 'block';
     modelInput.style.display = 'none';
     if (modelSelect.value === '__MANUAL__') modelSelect.value = '';
-    if (toggleBtn) toggleBtn.textContent = '✏️ Elle Yaz';
+    if (toggleBtn) toggleBtn.textContent = 'Elle yaz';
   }
 }
 
@@ -793,33 +1554,36 @@ function enableModelForManual() {
   if (modelSelect) {
     modelSelect.disabled = false;
     modelSelect.innerHTML = `
-      <option value="">-- Model Seçiniz veya Elle Yazın --</option>
-      <option value="__MANUAL__">✏️ Modeli Elle Yaz...</option>
+      <option value="">Model seçin veya elle yazın</option>
+      <option value="__MANUAL__">Modeli elle yaz</option>
     `;
   }
 }
 
-// ---------------- 9. YENİ ARAÇ MODALI VE FORM GÖNDERİMİ ----------------
+// ---------------- 8. ARAÇ KABUL MODALI ----------------
 function openAddModal() {
   initCarCatalog();
   isBrandManualMode = false;
   isModelManualMode = false;
 
-  const brandSelect = document.getElementById('add-brand-select');
-  const brandInput = document.getElementById('add-brand-input');
-  const modelSelect = document.getElementById('add-model-select');
-  const modelInput = document.getElementById('add-model-input');
-  const btnBrand = document.getElementById('btn-toggle-brand');
-  const btnModel = document.getElementById('btn-toggle-model');
+  document.getElementById('add-brand-select').style.display = 'block';
+  document.getElementById('add-brand-select').value = '';
+  document.getElementById('add-brand-input').style.display = 'none';
+  document.getElementById('add-brand-input').value = '';
+  document.getElementById('add-model-select').style.display = 'block';
+  document.getElementById('add-model-select').value = '';
+  document.getElementById('add-model-select').disabled = true;
+  document.getElementById('add-model-input').style.display = 'none';
+  document.getElementById('add-model-input').value = '';
+  document.getElementById('btn-toggle-brand').textContent = 'Elle yaz';
+  document.getElementById('btn-toggle-model').textContent = 'Elle yaz';
 
-  if (brandSelect) { brandSelect.style.display = 'block'; brandSelect.value = ''; }
-  if (brandInput) { brandInput.style.display = 'none'; brandInput.value = ''; }
-  if (modelSelect) { modelSelect.style.display = 'block'; modelSelect.value = ''; modelSelect.disabled = true; }
-  if (modelInput) { modelInput.style.display = 'none'; modelInput.value = ''; }
-  if (btnBrand) btnBrand.textContent = '✏️ Elle Yaz';
-  if (btnModel) btnModel.textContent = '✏️ Elle Yaz';
+  document.getElementById('add-intake-date').value = getTodayIso();
+  document.getElementById('add-delivery-date').value = getOffsetIso(2);
+  updateAddDateHints();
 
   document.getElementById('add-modal').classList.add('open');
+  document.getElementById('add-plate').focus();
 }
 
 function closeAddModal() {
@@ -836,9 +1600,9 @@ function toggleDamageInputs() {
 
 async function handleAddVehicle(e) {
   e.preventDefault();
-  
+
   const plate = document.getElementById('add-plate').value.trim();
-  
+
   let brand = '';
   if (isBrandManualMode) {
     brand = document.getElementById('add-brand-input').value.trim();
@@ -856,13 +1620,15 @@ async function handleAddVehicle(e) {
   }
 
   if (!brand) {
-    alert('Lütfen araç markasını listeden seçin veya elle yazın.');
+    showToast('Marka seçin veya elle yazın.', 'danger');
     return;
   }
 
   const year = document.getElementById('add-year').value;
   const status = document.getElementById('add-status').value;
   const mileage = document.getElementById('add-mileage').value.trim();
+  const intake_date = document.getElementById('add-intake-date').value;
+  const delivery_date = document.getElementById('add-delivery-date').value;
   const customer = document.getElementById('add-customer').value.trim();
   const phone = document.getElementById('add-phone').value.trim();
 
@@ -882,6 +1648,8 @@ async function handleAddVehicle(e) {
         year,
         status,
         mileage,
+        intake_date,
+        delivery_date,
         customer,
         phone,
         damage_part: damagePart,
@@ -890,471 +1658,69 @@ async function handleAddVehicle(e) {
       })
     });
 
+    const data = await res.json();
     if (res.ok) {
-      showToast(`${plate} plakalı araç SQLite veritabanına başarıyla eklendi!`, 'success');
+      showToast(`${plate.toUpperCase()} eklendi.`);
       closeAddModal();
+      pageState.workshop = 1;
       await loadVehiclesFromDatabase();
+    } else {
+      showToast(data.error || 'Araç kaydedilemedi.', 'danger');
     }
   } catch (error) {
     console.error(error);
-    showToast('Araç kaydedilirken hata oluştu!', 'danger');
+    showToast('Araç kaydedilemedi.', 'danger');
   }
 }
 
-// ---------------- 9. ARAÇ SİLME ----------------
-async function deleteVehicle(id, plate) {
-  if (confirm(`${plate} plakalı aracı ve tüm geçmişini silmek istediğinize emin misiniz?`)) {
-    try {
-      await fetch(`/api/vehicles/${id}`, { method: 'DELETE' });
-      showToast(`${plate} silindi.`, 'info');
-      await loadVehiclesFromDatabase();
-    } catch (error) {
-      console.error(error);
+// ---------------- 9. ONAY DİYALOĞU & BİLDİRİM ----------------
+function showAppDialog({ title, bodyHtml = '', confirmText = 'Tamam', cancelText = null, confirmClass = 'btn-primary' }) {
+  return new Promise((resolve) => {
+    activeDialogResolver = resolve;
+
+    document.getElementById('app-dialog-title').textContent = title;
+    document.getElementById('app-dialog-body').innerHTML = bodyHtml;
+
+    const footer = document.getElementById('app-dialog-footer');
+    footer.innerHTML = '';
+
+    if (cancelText) {
+      const cancelBtn = document.createElement('button');
+      cancelBtn.type = 'button';
+      cancelBtn.className = 'btn btn-secondary';
+      cancelBtn.textContent = cancelText;
+      cancelBtn.onclick = () => closeAppDialog(false);
+      footer.appendChild(cancelBtn);
     }
+
+    const okBtn = document.createElement('button');
+    okBtn.type = 'button';
+    okBtn.className = `btn ${confirmClass}`;
+    okBtn.textContent = confirmText;
+    okBtn.onclick = () => closeAppDialog(true);
+    footer.appendChild(okBtn);
+
+    document.getElementById('app-dialog-modal').classList.add('open');
+  });
+}
+
+function closeAppDialog(result = false) {
+  document.getElementById('app-dialog-modal').classList.remove('open');
+  if (activeDialogResolver) {
+    const fn = activeDialogResolver;
+    activeDialogResolver = null;
+    fn(Boolean(result));
   }
 }
 
-// ---------------- 10. CANLI BİLDİRİM KUTULARI (TOAST) ----------------
 function showToast(message, type = 'info') {
   const container = document.getElementById('toast-container');
-  const toast = document.createElement('div');
-  toast.className = `toast toast-${type}`;
-  toast.innerHTML = `
-    <span>${type === 'success' ? '✅' : type === 'warning' ? '⚠️' : 'ℹ️'}</span>
-    <div>${message}</div>
-  `;
+  if (!container) return;
 
+  const toast = document.createElement('div');
+  toast.className = type === 'danger' ? 'toast toast-danger' : 'toast';
+  toast.textContent = message;
   container.appendChild(toast);
 
-  setTimeout(() => {
-    toast.style.opacity = '0';
-    toast.style.transform = 'translateY(10px)';
-    toast.style.transition = 'all 0.3s ease';
-    setTimeout(() => toast.remove(), 300);
-  }, 4000);
+  setTimeout(() => toast.remove(), 3200);
 }
-
-// ---------------- 11. KİŞİLER & MÜŞTERİ YÖNETİMİ MANTIĞI ----------------
-let currentCustomerSearch = '';
-let currentCustomerFilter = 'ALL';
-
-// Araçları kişilere (müşteri adına) göre gruplar
-function getGroupedCustomers() {
-  const map = new Map();
-
-  allVehicles.forEach(v => {
-    const rawName = (v.customer || 'İsimsiz Müşteri').trim();
-    const phone = (v.phone || '').trim();
-    const key = rawName.toLowerCase();
-
-    if (!map.has(key)) {
-      map.set(key, {
-        name: rawName,
-        phone: phone || 'Telefon belirtilmemiş',
-        vehicles: []
-      });
-    }
-    map.get(key).vehicles.push(v);
-  });
-
-  return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name, 'tr'));
-}
-
-// Kişiler sekmesini arayüze basar
-function renderCustomers() {
-  const customersGrid = document.getElementById('customers-grid');
-  const allGrouped = getGroupedCustomers();
-
-  // Sol menüdeki Kişiler rozeti ve üst istatistikler
-  const navCustomerCount = document.getElementById('nav-customer-count');
-  if (navCustomerCount) navCustomerCount.textContent = allGrouped.length;
-
-  const totalCountEl = document.getElementById('cust-stat-total');
-  if (totalCountEl) totalCountEl.textContent = allGrouped.length;
-
-  const countAllEl = document.getElementById('cust-count-all');
-  if (countAllEl) countAllEl.textContent = allGrouped.length;
-
-  const activeCount = allGrouped.filter(c => c.vehicles.some(v => v.status === 'Bakimda' || v.status === 'Agir Hasarli')).length;
-  const multiCount = allGrouped.filter(c => c.vehicles.length > 1).length;
-
-  const countActiveEl = document.getElementById('cust-count-active');
-  const countMultiEl = document.getElementById('cust-count-multi');
-  if (countActiveEl) countActiveEl.textContent = activeCount;
-  if (countMultiEl) countMultiEl.textContent = multiCount;
-
-  if (!customersGrid) return;
-
-  // Filtreleme
-  let filtered = allGrouped;
-  if (currentCustomerFilter === 'WITH_ACTIVE') {
-    filtered = filtered.filter(c => c.vehicles.some(v => v.status === 'Bakimda' || v.status === 'Agir Hasarli'));
-  } else if (currentCustomerFilter === 'MULTI') {
-    filtered = filtered.filter(c => c.vehicles.length > 1);
-  }
-
-  // Arama filtresi
-  if (currentCustomerSearch) {
-    const q = currentCustomerSearch.toLowerCase();
-    filtered = filtered.filter(c => c.name.toLowerCase().includes(q) || c.phone.toLowerCase().includes(q));
-  }
-
-  if (filtered.length === 0) {
-    customersGrid.innerHTML = `
-      <div style="grid-column: 1 / -1; padding: 48px 20px; text-align: center; background: var(--bg-card); border: 1px dashed var(--border-color); border-radius: 14px;">
-        <div style="font-size: 38px; margin-bottom: 12px;">👤</div>
-        <h3 style="font-size: 16px; margin-bottom: 6px; color: var(--text-primary);">Arama kriterine uygun kişi bulunamadı</h3>
-        <p style="font-size: 13px; color: var(--text-secondary);">Arama terimini değiştirin veya filtreyi sıfırlayın.</p>
-      </div>
-    `;
-    return;
-  }
-
-  customersGrid.innerHTML = filtered.map(c => {
-    // İsim baş harflerinden avatar oluştur
-    const parts = c.name.split(' ').filter(Boolean);
-    const initials = parts.length > 1 
-      ? (parts[0][0] + parts[parts.length - 1][0]).toUpperCase()
-      : (parts[0] ? parts[0].slice(0, 2).toUpperCase() : 'TZ');
-
-    // Bu kişiye ait araçların sade listesi (Yalnızca Plaka, Müsaitlik Durumu ve İncele Butonu)
-    const vehiclesHtml = c.vehicles.map(v => {
-      let statusBadge = '';
-      if (v.status === 'Musait') {
-        statusBadge = '<span class="status-badge status-musait">Müsait</span>';
-      } else if (v.status === 'Bakimda') {
-        statusBadge = '<span class="status-badge status-bakimda">Bakımda</span>';
-      } else {
-        statusBadge = '<span class="status-badge status-agir">Ağır Hasarlı</span>';
-      }
-
-      return `
-        <div class="cust-vehicle-item">
-          <span class="plate-badge">${v.plate}</span>
-          <div style="display: flex; align-items: center; gap: 8px;">
-            ${statusBadge}
-            <button class="btn btn-sm btn-outline" onclick="openVehicleDetail(${v.id})" title="Araç Detaylarını İncele">
-              İncele
-            </button>
-          </div>
-        </div>
-      `;
-    }).join('');
-
-    return `
-      <div class="customer-card">
-        <div class="customer-header">
-          <div class="customer-avatar">${initials}</div>
-          <div class="customer-info">
-            <h4 class="customer-name" title="${c.name}">${c.name}</h4>
-            <div class="customer-phone">${c.phone}</div>
-          </div>
-          <span class="badge" style="background: var(--accent-blue-light); color: var(--accent-blue); font-weight: 700; font-size: 11px; padding: 4px 10px; border-radius: 20px;">
-            ${c.vehicles.length} Araç
-          </span>
-        </div>
-
-        <div class="customer-vehicles-title">
-          <span>Kayıtlı Araçları</span>
-          <span>${c.vehicles.length} Araç</span>
-        </div>
-
-        <div class="customer-vehicles-list">
-          ${vehiclesHtml}
-        </div>
-
-        <div style="margin-top: auto; padding-top: 8px; border-top: 1px solid var(--border-color);">
-          <button class="btn btn-sm btn-outline" onclick="filterCustomerInVehicles('${c.name.replace(/'/g, "\\'")}')" style="font-size: 11px; padding: 6px 12px; width: 100%; justify-content: center;">
-            Araç Yönetiminde Filtrele →
-          </button>
-        </div>
-      </div>
-    `;
-  }).join('');
-}
-
-// Kişi arama kutusu tetikleyicisi
-function handleCustomerSearch() {
-  const input = document.getElementById('customer-search-input');
-  currentCustomerSearch = input ? input.value.trim() : '';
-  renderCustomers();
-}
-
-// Kişi filtre sekmeleri (Tümü, Aktif Olanlar, Çoklu)
-function setCustomerFilter(filterType) {
-  currentCustomerFilter = filterType;
-  document.querySelectorAll('[data-cust-filter]').forEach(btn => {
-    btn.classList.toggle('active', btn.getAttribute('data-cust-filter') === filterType);
-  });
-  renderCustomers();
-}
-
-// Kişinin üzerine tıklayınca Araç Yönetiminde onu arayıp göster
-function filterCustomerInVehicles(customerName) {
-  switchView('vehicles');
-  const searchInput = document.getElementById('search-input');
-  if (searchInput) {
-    searchInput.value = customerName;
-    handleSearch();
-  }
-}
-
-// ---------------- 12. DİNAMİK DURUM RENKLERİ VE BAKIM TAMAMLAMA ----------------
-function updateDetailStatusColor(status) {
-  const select = document.getElementById('detail-status-select');
-  if (!select) return;
-
-  select.classList.remove('status-style-musait', 'status-style-bakimda', 'status-style-agir');
-
-  if (status === 'Musait') {
-    select.classList.add('status-style-musait');
-  } else if (status === 'Bakimda') {
-    select.classList.add('status-style-bakimda');
-  } else if (status === 'Agir Hasarli') {
-    select.classList.add('status-style-agir');
-  }
-}
-
-// Bakımı Tek Tıkla Tamamla & Teslime Hazırla
-async function completeService(serviceId) {
-  try {
-    const res = await fetch(`/api/services/${serviceId}/complete`, { method: 'PUT' });
-    if (res.ok) {
-      showToast('✅ Bakım başarıyla tamamlandı ve iş emri kapatıldı!', 'success');
-      await loadVehiclesFromDatabase();
-      if (selectedVehicleId) {
-        const vehicle = allVehicles.find(v => v.id === selectedVehicleId);
-        const ongoing = vehicle && vehicle.services ? vehicle.services.filter(s => s.status !== 'Tamamlandı') : [];
-        if (ongoing.length === 0 && vehicle && vehicle.status !== 'Musait') {
-          if (confirm('🎉 Bu aracın tüm atölye bakımları başarıyla tamamlandı!\n\nAraç durumunu şimdi "Müsait" (Teslime Hazır) yapmak ister misiniz?')) {
-            await handleStatusChange(selectedVehicleId, 'Musait');
-          }
-        }
-        openVehicleDetail(selectedVehicleId);
-      }
-    }
-  } catch (err) {
-    console.error('Servis tamamlama hatası:', err);
-    showToast('Servis güncellenirken hata oluştu!', 'danger');
-  }
-}
-
-// ---------------- 13. HIZLI HAZIR ŞABLONLAR (PRESETS) ----------------
-function applyServicePreset(key) {
-  const typeEl = document.getElementById('new-srv-type');
-  const costEl = document.getElementById('new-srv-cost');
-  const detailsEl = document.getElementById('new-srv-details');
-  if (!key || !typeEl || !costEl || !detailsEl) return;
-
-  const presets = {
-    '15k': {
-      type: '15.000 km Standart Periyodik Bakım',
-      cost: '4.500 ₺',
-      details: 'Motor yağı (5W-30 Tam Sentetik), yağ filtresi, hava filtresi ve polen filtresi değişimi yapıldı. Sıvı seviyeleri kontrol edildi.'
-    },
-    '60k': {
-      type: '60.000 km Ağır Periyodik Bakım',
-      cost: '14.500 ₺',
-      details: 'Triger seti/kayışı, devirdaim pompası, fren hidroliği, bujiler ve tüm filtreler yenilendi. Test sürüşü tamamlandı.'
-    },
-    '100k': {
-      type: '100.000 km Genel Revizyon Bakımı',
-      cost: '18.000 ₺',
-      details: 'Otomatik şanzıman yağı ve filtresi, V-kayışı, antifriz sıvısı değişti. Alt takım tork kontrolleri yapıldı.'
-    },
-    '300k': {
-      type: '300.000 km Kapsamlı Bakım & Revizyon',
-      cost: '28.500 ₺',
-      details: '300.000 km ağır bakım paketi uygulandı: Enjektör temizliği, partikül filtresi (DPF) rejenerasyonu, turbo basınç testi, tüm kayış ve filtreler sıfırlandı.'
-    },
-    'brake': {
-      type: 'Fren Sistemi Revizyonu & Balata Değişimi',
-      cost: '3.800 ₺',
-      details: 'Ön ve arka fren balataları yenilendi, fren diskleri taşlandı ve fren hidrolik yağı tazelendi.'
-    },
-    'ac': {
-      type: 'Klima Bakımı & Gaz Dolumu',
-      cost: '2.200 ₺',
-      details: 'Klima gazı vakumlanıp R134a gazı basıldı, polen filtresi değişti ve ozonla antibakteriyel klima kanal temizliği yapıldı.'
-    },
-    'front': {
-      type: 'Ön Takım, Salıncak & Amortisör Bakımı',
-      cost: '8.500 ₺',
-      details: 'Ön salıncak burçları, rot başları, Z-rotlar ve amortisör takozları yenilendi. Rot-balans ayarı tamamlandı.'
-    },
-    'checkup': {
-      type: 'Genel Ekspertiz Kabul & Detaylı Check-Up',
-      cost: '3.000 ₺',
-      details: '101 nokta mekanik, elektronik arıza teşhis cihazı ve boya mikron ölçüm kontrolleri eksiksiz tamamlandı.'
-    }
-  };
-
-  if (presets[key]) {
-    typeEl.value = presets[key].type;
-    costEl.value = presets[key].cost;
-    detailsEl.value = presets[key].details;
-  }
-}
-
-function applyDamagePreset(key) {
-  const partEl = document.getElementById('new-dmg-part');
-  const sevEl = document.getElementById('new-dmg-severity');
-  const costEl = document.getElementById('new-dmg-cost');
-  const descEl = document.getElementById('new-dmg-desc');
-  if (!key || !partEl) return;
-
-  const presets = {
-    'bumper_scratch': { part: 'Ön / Arka Tampon', sev: 'Hafif', cost: '2.500 ₺', desc: 'Tampon köşesinde sürtme ve çizik mevcut. Lokal boya ve plastik onarım yapıldı.' },
-    'fender_dent': { part: 'Çamurluk', sev: 'Orta', cost: '3.500 ₺', desc: 'Çamurluk sacında göçük ve sürtme hasarı var. Boyasız göçük düzeltme (PDR) uygulandı.' },
-    'hood_stone': { part: 'Motor Kaputu', sev: 'Hafif', cost: '3.000 ₺', desc: 'Ön kaputta taş vurukları ve hafif ezilme mevcut. Mikron boya koruma ve rötuş yapıldı.' },
-    'door_park': { part: 'Kapı Sacı', sev: 'Orta', cost: '4.000 ₺', desc: 'Otopark sürtmesi kaynaklı sac ezilmesi. Kordon düzeltme ve lokal boya uygulandı.' },
-    'heavy_crash': { part: 'Ön Panel, Şasi ve Karoser', sev: 'Ağır', cost: '45.000 ₺', desc: 'Ön çarpışma hasarı sonucu şasi ucu ve travers eğikliği. Robot tezgahında düzeltildi.' },
-    'mechanic_wear': { part: 'Mekanik & Yürüyen Aksam', sev: 'Orta', cost: '7.500 ₺', desc: 'Periyodik kontrollerde mekanik aşınma ve sürtünme arızası tespit edildi. Parça revizyonu yapıldı.' }
-  };
-
-  if (presets[key]) {
-    partEl.value = presets[key].part;
-    if (sevEl) sevEl.value = presets[key].sev;
-    if (costEl) costEl.value = presets[key].cost;
-    if (descEl) descEl.value = presets[key].desc;
-  }
-}
-
-// ---------------- 14. GEÇMİŞ ARABA TAMİRLERİ VE SERVİS YÖNETİMİ ----------------
-let currentHistorySearch = '';
-let currentHistoryFilter = 'ALL';
-
-function renderHistory() {
-  const tbody = document.getElementById('history-tbody');
-  if (!tbody) return;
-
-  // Tüm araçlardan servis hareketlerini topla
-  const allServices = [];
-  allVehicles.forEach(v => {
-    if (v.services) {
-      v.services.forEach(s => {
-        allServices.push({
-          ...s,
-          vehiclePlate: v.plate,
-          vehicleBrand: v.brand,
-          vehicleModel: v.model,
-          vehicleCustomer: v.customer,
-          vehiclePhone: v.phone,
-          vehicleStatus: v.status,
-          vehicleId: v.id
-        });
-      });
-    }
-  });
-
-  // Sayaçları güncelle
-  const total = allServices.length;
-  const completed = allServices.filter(s => s.status === 'Tamamlandı').length;
-  const ongoing = allServices.filter(s => s.status !== 'Tamamlandı').length;
-
-  const statTotalEl = document.getElementById('hist-stat-total');
-  if (statTotalEl) statTotalEl.textContent = total;
-  const countAllEl = document.getElementById('hist-count-all');
-  if (countAllEl) countAllEl.textContent = total;
-  const countCompEl = document.getElementById('hist-count-completed');
-  if (countCompEl) countCompEl.textContent = completed;
-  const countOngEl = document.getElementById('hist-count-ongoing');
-  if (countOngEl) countOngEl.textContent = ongoing;
-  const navCountEl = document.getElementById('nav-history-count');
-  if (navCountEl) navCountEl.textContent = total;
-
-  // Filtreleme
-  let filtered = allServices;
-  if (currentHistoryFilter === 'Tamamlandı') {
-    filtered = filtered.filter(s => s.status === 'Tamamlandı');
-  } else if (currentHistoryFilter === 'Devam Ediyor') {
-    filtered = filtered.filter(s => s.status !== 'Tamamlandı');
-  }
-
-  // Arama
-  if (currentHistorySearch) {
-    const q = currentHistorySearch.toLowerCase();
-    filtered = filtered.filter(s =>
-      s.vehiclePlate.toLowerCase().includes(q) ||
-      s.vehicleCustomer.toLowerCase().includes(q) ||
-      s.vehicleBrand.toLowerCase().includes(q) ||
-      s.vehicleModel.toLowerCase().includes(q) ||
-      s.type.toLowerCase().includes(q) ||
-      (s.details && s.details.toLowerCase().includes(q)) ||
-      (s.technician && s.technician.toLowerCase().includes(q))
-    );
-  }
-
-  if (filtered.length === 0) {
-    tbody.innerHTML = `
-      <tr>
-        <td colspan="9" style="text-align: center; padding: 40px; color: var(--text-secondary);">
-          🔍 Kriterlere uygun tamir veya servis hareketi bulunamadı.
-        </td>
-      </tr>
-    `;
-    return;
-  }
-
-  tbody.innerHTML = filtered.map(s => {
-    const isDone = s.status === 'Tamamlandı';
-    const statusBadge = isDone
-      ? '<span class="service-status-badge service-status-completed">✅ Tamamlandı</span>'
-      : '<span class="service-status-badge service-status-ongoing">🟡 Devam Ediyor</span>';
-
-    return `
-      <tr>
-        <td>
-          <span style="font-size: 12px; font-weight: 600; color: var(--text-secondary); white-space: nowrap;">📅 ${s.date}</span>
-        </td>
-        <td>
-          <span class="plate-badge">${s.vehiclePlate}</span>
-        </td>
-        <td>
-          <div style="font-weight: 700; font-size: 13px;">${s.vehicleBrand} ${s.vehicleModel}</div>
-          <div style="display: flex; align-items: center; gap: 6px; margin-top: 3px;">
-            <span style="font-size: 11px; color: var(--text-secondary);">${s.vehicleCustomer}</span>
-            <span class="status-badge status-${(s.vehicleStatus || 'Musait').replace(/\s+/g, '')}" style="font-size: 10px; padding: 1px 6px;">
-              ${s.vehicleStatus === 'Musait' ? 'Müsait' : s.vehicleStatus === 'Bakimda' ? 'Bakımda' : 'Ağır Hasarlı'}
-            </span>
-          </div>
-        </td>
-        <td>
-          <strong>🔧 ${s.type}</strong>
-        </td>
-        <td>
-          <span style="font-weight: 800; font-size: 13px; color: var(--text-primary);">${s.cost}</span>
-        </td>
-        <td>
-          ${statusBadge}
-        </td>
-        <td style="max-width: 260px; font-size: 12px; color: var(--text-secondary); line-height: 1.4;">
-          ${s.details}
-        </td>
-        <td>
-          <span style="font-size: 12px; color: var(--text-secondary); white-space: nowrap;">👤 ${s.technician || 'Atölye'}</span>
-        </td>
-        <td style="text-align: right; white-space: nowrap;">
-          <button class="btn btn-sm btn-outline" onclick="openVehicleDetail(${s.vehicleId})">
-            İncele
-          </button>
-        </td>
-      </tr>
-    `;
-  }).join('');
-}
-
-function handleHistorySearch() {
-  const input = document.getElementById('history-search-input');
-  currentHistorySearch = input ? input.value.trim() : '';
-  renderHistory();
-}
-
-function setHistoryFilter(filterType) {
-  currentHistoryFilter = filterType;
-  document.querySelectorAll('[data-hist-filter]').forEach(btn => {
-    btn.classList.toggle('active', btn.getAttribute('data-hist-filter') === filterType);
-  });
-  renderHistory();
-}
-
