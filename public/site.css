@@ -1216,26 +1216,37 @@ button, input {
 .site-footer {
   background: var(--bg-tinted);
   border-top: 1px solid var(--border);
-  padding: 22px 0;
+  padding: 24px 0 22px;
   font-size: 14px;
   color: var(--text-muted);
 }
 
 .footer-inner {
   display: flex;
-  flex-direction: column;
-  gap: 10px;
+  flex-direction: column-reverse;
+  gap: 18px;
 }
 
 .footer-brand {
   font-weight: 400;
+  font-size: 13.5px;
   color: var(--text-muted);
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
 }
 
 .footer-nav {
+  display: grid;
+  grid-template-columns: repeat(3, max-content);
+  justify-content: space-between;
+  align-items: start;
+  gap: 12px;
+}
+
+.footer-col {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px 18px;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .footer-nav a {
@@ -1246,6 +1257,11 @@ button, input {
 
 .footer-nav a:hover {
   color: var(--text);
+}
+
+.footer-nav a.footer-accent {
+  color: var(--accent);
+  font-weight: 600;
 }
 
 /* ---------------- TABLET VE MASAÜSTÜ ---------------- */
@@ -1341,6 +1357,24 @@ button, input {
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
+    gap: 16px;
+  }
+
+  .footer-brand {
+    padding-top: 0;
+    border-top: none;
+    font-size: 14px;
+  }
+
+  .footer-nav {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 20px;
+  }
+
+  .footer-col {
+    display: contents;
   }
 }
 
