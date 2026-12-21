@@ -5,6 +5,7 @@ npm-debug.log*
 .env
 .env.*
 
+garage.db
 *.db-journal
 *.db-wal
 *.db-shm

@@ -267,10 +267,27 @@ function switchView(viewName, event) {
   }
 }
 
-// ---------------- VERİ YÜKLEME ----------------
+// ---------------- OTURUM YARDIMCISI & VERİ YÜKLEME ----------------
+async function adminFetch(url, options = {}) {
+  const response = await fetch(url, options);
+  if (response.status === 401) {
+    window.location.href = '/yonetim/giris';
+    throw new Error('Oturum süresi doldu.');
+  }
+  return response;
+}
+
+async function logoutAdmin() {
+  try {
+    await fetch('/api/admin/logout', { method: 'POST' });
+  } finally {
+    window.location.href = '/yonetim/giris';
+  }
+}
+
 async function loadVehiclesFromDatabase() {
   try {
-    const response = await fetch('/api/vehicles');
+    const response = await adminFetch('/api/admin/vehicles');
     if (!response.ok) throw new Error('Veritabanı bağlantısı kurulamadı');
     allVehicles = await response.json();
     renderAll();
@@ -522,16 +539,16 @@ function renderWorkshopTable() {
 
     return `
       <tr class="row-clickable ${overdue ? 'row-overdue' : ''}" onclick="openVehicleDetail(${v.id})">
-        <td class="plate-cell">${renderPlateTag(v.plate)}</td>
-        <td class="vehicle-cell">
+        <td class="plate-cell" data-label="Plaka">${renderPlateTag(v.plate)}</td>
+        <td class="vehicle-cell" data-label="Araç">
           <span class="vehicle-name">${escapeHtml(v.brand)} ${escapeHtml(v.model)}</span>
           <span class="vehicle-year">${escapeHtml(v.year)}</span>
         </td>
-        <td title="${escapeHtml(v.customer)}">${escapeHtml(v.customer)}</td>
-        <td class="work-cell ${work === '—' ? 'work-muted' : ''}">${escapeHtml(work)}</td>
-        <td>${renderStatusHtml(v.status)}</td>
-        <td class="num">${escapeHtml(daysText)}</td>
-        <td class="num">${renderDeliveryCell(v, todayIso)}</td>
+        <td data-label="Müşteri" title="${escapeHtml(v.customer)}">${escapeHtml(v.customer)}</td>
+        <td class="work-cell ${work === '—' ? 'work-muted' : ''}" data-label="Yapılan iş">${escapeHtml(work)}</td>
+        <td data-label="Durum">${renderStatusHtml(v.status)}</td>
+        <td class="num" data-label="Atölyede">${escapeHtml(daysText)}</td>
+        <td class="num" data-label="Teslim tarihi">${renderDeliveryCell(v, todayIso)}</td>
         <td class="action-col">${deliverActionHtml}</td>
       </tr>
     `;
@@ -638,10 +655,10 @@ function renderCustomers() {
 
     return `
       <tr>
-        <td style="font-weight: 600;">${escapeHtml(c.name)}</td>
-        <td class="num" style="color: var(--text-muted);">${escapeHtml(c.phone)}</td>
-        <td><div class="customer-vehicles-inline">${linksHtml}</div></td>
-        <td class="num">${c.vehicles.length} araç</td>
+        <td data-label="Müşteri" style="font-weight: 600;">${escapeHtml(c.name)}</td>
+        <td class="num" data-label="Telefon" style="color: var(--text-muted);">${escapeHtml(c.phone)}</td>
+        <td data-label="Araçlar"><div class="customer-vehicles-inline">${linksHtml}</div></td>
+        <td class="num" data-label="Araç sayısı">${c.vehicles.length} araç</td>
       </tr>
     `;
   }).join('');
@@ -763,11 +780,11 @@ function renderHistory() {
     const v = item.vehicle;
     return `
       <tr class="row-clickable" onclick="openVehicleDetail(${v.id})">
-        <td class="plate-cell">${renderPlateTag(v.plate)}</td>
-        <td>${escapeHtml(v.customer)}</td>
-        <td class="work-cell">${escapeHtml(item.work)}</td>
-        <td class="num" style="font-weight: ${item.cost === '—' ? '400' : '600'}; color: ${item.cost === '—' ? 'var(--text-muted)' : 'var(--text)'};">${escapeHtml(item.cost)}</td>
-        <td class="num" style="color: var(--text-muted);">${escapeHtml(formatShortDate(item.deliveryDate, true))}</td>
+        <td class="plate-cell" data-label="Plaka">${renderPlateTag(v.plate)}</td>
+        <td data-label="Müşteri">${escapeHtml(v.customer)}</td>
+        <td class="work-cell" data-label="Yapılan iş">${escapeHtml(item.work)}</td>
+        <td class="num" data-label="Tutar" style="font-weight: ${item.cost === '—' ? '400' : '600'}; color: ${item.cost === '—' ? 'var(--text-muted)' : 'var(--text)'};">${escapeHtml(item.cost)}</td>
+        <td class="num" data-label="Teslim tarihi" style="color: var(--text-muted);">${escapeHtml(formatShortDate(item.deliveryDate, true))}</td>
       </tr>
     `;
   }).join('');
@@ -844,6 +861,30 @@ function openVehicleDetail(id) {
   document.getElementById('spec-km').textContent = vehicle.mileage;
   document.getElementById('spec-fuel').textContent = `${vehicle.fuel_type} / ${vehicle.transmission}`;
   document.getElementById('spec-vin').textContent = vehicle.vin;
+
+  // Müşteri takip kodu ve SMS kayıtları
+  const trackCodeEl = document.getElementById('detail-tracking-code');
+  if (trackCodeEl) trackCodeEl.textContent = vehicle.tracking_code || '—';
+
+  const smsContainer = document.getElementById('detail-sms-list');
+  const smsLogs = Array.isArray(vehicle.sms_logs) ? vehicle.sms_logs : [];
+  if (smsContainer) {
+    if (smsLogs.length === 0) {
+      smsContainer.innerHTML = '<div class="empty-note">Henüz gönderilmiş SMS kaydı bulunmuyor.</div>';
+    } else {
+      smsContainer.innerHTML = smsLogs.map(m => `
+        <div class="record-row">
+          <div class="record-main">
+            <div class="record-desc" style="margin-top: 0; color: var(--text);">${escapeHtml(m.message)}</div>
+            <div class="record-meta">
+              <span class="num">${escapeHtml(formatDateTimeTr(m.created_at))}</span>
+              <span class="num">${escapeHtml(m.phone)}</span>
+            </div>
+          </div>
+        </div>
+      `).join('');
+    }
+  }
 
   document.getElementById('inline-damage-form').style.display = 'none';
   document.getElementById('inline-service-form').style.display = 'none';
@@ -1055,6 +1096,51 @@ function copyVinToClipboard() {
   }
 }
 
+function formatDateTimeTr(isoStr) {
+  if (!isoStr) return '—';
+  const d = new Date(isoStr);
+  if (Number.isNaN(d.getTime())) return String(isoStr);
+  const day = d.getDate();
+  const month = TR_MONTHS_SHORT[d.getMonth()];
+  const year = d.getFullYear();
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  return `${day} ${month} ${year} ${hh}:${mm}`;
+}
+
+function copyTrackingCode(explicitCode) {
+  const code = explicitCode || (document.getElementById('detail-tracking-code')?.textContent || '').trim();
+  if (!code || code === '—') return;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(code)
+      .then(() => showToast('Takip kodu kopyalandı.'))
+      .catch(() => {});
+  }
+}
+
+async function sendTrackingSms() {
+  if (!selectedVehicleId) return;
+  const btn = document.getElementById('detail-sms-btn');
+  if (btn) btn.disabled = true;
+
+  try {
+    const res = await adminFetch(`/api/admin/vehicles/${selectedVehicleId}/sms`, { method: 'POST' });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) {
+      showToast(data.error || 'SMS kaydı oluşturulamadı.', 'danger');
+      return;
+    }
+    showToast('SMS kaydı oluşturuldu.');
+    await loadVehiclesFromDatabase();
+    openVehicleDetail(selectedVehicleId);
+  } catch (error) {
+    console.error(error);
+    showToast('SMS kaydı oluşturulamadı.', 'danger');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
 async function handleDetailDateChange() {
   if (!selectedVehicleId) return;
   updateDetailDateHints();
@@ -1063,7 +1149,7 @@ async function handleDetailDateChange() {
   const delivery_date = document.getElementById('detail-delivery-date').value;
 
   try {
-    const res = await fetch(`/api/vehicles/${selectedVehicleId}/dates`, {
+    const res = await adminFetch(`/api/admin/vehicles/${selectedVehicleId}/dates`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ intake_date, delivery_date })
@@ -1111,7 +1197,7 @@ async function handleDetailStatusChange() {
   }
 
   try {
-    const response = await fetch(`/api/vehicles/${selectedVehicleId}/status`, {
+    const response = await adminFetch(`/api/admin/vehicles/${selectedVehicleId}/status`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ newStatus })
@@ -1160,7 +1246,7 @@ async function confirmDeliverVehicle(vehicleId) {
   if (!confirmed) return;
 
   try {
-    const res = await fetch(`/api/vehicles/${vehicle.id}/deliver`, {
+    const res = await adminFetch(`/api/admin/vehicles/${vehicle.id}/deliver`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' }
     });
@@ -1197,7 +1283,7 @@ async function deleteSelectedVehicle() {
 
   if (confirmed) {
     try {
-      await fetch(`/api/vehicles/${vehicle.id}`, { method: 'DELETE' });
+      await adminFetch(`/api/admin/vehicles/${vehicle.id}`, { method: 'DELETE' });
       closeDetailModal();
       showToast(`${vehicle.plate} silindi.`);
       await loadVehiclesFromDatabase();
@@ -1234,7 +1320,7 @@ async function submitNewDamage() {
   }
 
   try {
-    await fetch('/api/damages', {
+    await adminFetch('/api/admin/damages', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -1257,7 +1343,7 @@ async function submitNewDamage() {
 
 async function repairDamage(damageId) {
   try {
-    await fetch(`/api/damages/${damageId}/repair`, { method: 'PUT' });
+    await adminFetch(`/api/admin/damages/${damageId}/repair`, { method: 'PUT' });
     showToast('Hasar onarıldı olarak işaretlendi.');
     await loadVehiclesFromDatabase();
     openVehicleDetail(selectedVehicleId);
@@ -1291,7 +1377,7 @@ async function submitNewService() {
   }
 
   try {
-    await fetch('/api/services', {
+    await adminFetch('/api/admin/services', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -1314,7 +1400,7 @@ async function submitNewService() {
 
 async function completeService(serviceId) {
   try {
-    const res = await fetch(`/api/services/${serviceId}/complete`, { method: 'PUT' });
+    const res = await adminFetch(`/api/admin/services/${serviceId}/complete`, { method: 'PUT' });
     if (res.ok) {
       showToast('Bakım tamamlandı.');
       await loadVehiclesFromDatabase();
@@ -1331,7 +1417,7 @@ async function completeService(serviceId) {
             cancelText: 'Şimdilik kalsın'
           });
           if (shouldReady) {
-            await fetch(`/api/vehicles/${selectedVehicleId}/status`, {
+            await adminFetch(`/api/admin/vehicles/${selectedVehicleId}/status`, {
               method: 'PUT',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ newStatus: 'Musait' })
@@ -1638,7 +1724,7 @@ async function handleAddVehicle(e) {
   const damageDesc = hasDamage ? document.getElementById('add-damage-desc').value.trim() : null;
 
   try {
-    const res = await fetch('/api/vehicles', {
+    const res = await adminFetch('/api/admin/vehicles', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -1660,10 +1746,23 @@ async function handleAddVehicle(e) {
 
     const data = await res.json();
     if (res.ok) {
-      showToast(`${plate.toUpperCase()} eklendi.`);
+      const upperPlate = plate.toUpperCase();
       closeAddModal();
       pageState.workshop = 1;
       await loadVehiclesFromDatabase();
+      if (data.tracking_code) {
+        await showAppDialog({
+          title: 'Araç kabulü tamamlandı',
+          bodyHtml: `
+            <p class="dialog-text"><strong>${escapeHtml(upperPlate)}</strong> plakalı araç kaydedildi.</p>
+            <p class="dialog-text" style="margin-top: 10px;">Müşteri takip kodu: <span class="tracking-code-tag">${escapeHtml(data.tracking_code)}</span></p>
+            <p class="dialog-note">Aynı telefon numarasına kayıtlı araçlar bu takip kodunu ortak kullanır.</p>
+          `,
+          confirmText: 'Tamam'
+        });
+      } else {
+        showToast(`${upperPlate} eklendi.`);
+      }
     } else {
       showToast(data.error || 'Araç kaydedilemedi.', 'danger');
     }

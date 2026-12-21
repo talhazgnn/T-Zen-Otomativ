@@ -3,491 +3,403 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Tüzen Otomotiv</title>
+  <title>Tüzen Otomotiv — Servis ve Ekspertiz Hizmeti</title>
+  <meta name="description" content="Tüzen Otomotiv periyodik bakım, mekanik onarım, kaporta ve hasar onarımı, ekspertiz hizmetleri ve takip numarası ile araç durumu sorgulama.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="/site.css">
 </head>
 <body>
 
-  <header class="topbar">
-    <div class="topbar-inner">
-      <div class="topbar-left">
-        <a href="#workshop" class="brand" onclick="switchView('workshop', event)">
-          <!-- Kullanıcının public/logo.png görseli -->
-          <img src="logo.png" alt="Tüzen Otomotiv" class="brand-logo">
-          <span>Tüzen Otomotiv</span>
-        </a>
-        <nav class="topnav" aria-label="Ana menü">
-          <a href="#workshop" class="nav-link active" data-view="workshop" onclick="switchView('workshop', event)">Atölye</a>
-          <a href="#customers" class="nav-link" data-view="customers" onclick="switchView('customers', event)">Müşteriler</a>
-          <a href="#history" class="nav-link" data-view="history" onclick="switchView('history', event)">Servis geçmişi</a>
-        </nav>
-      </div>
-      <div class="topbar-right">
-        <button type="button" class="btn btn-primary" onclick="openAddModal()">Araç kabulü</button>
-      </div>
+  <!-- Logo ile sade açılış ekranı (?takip= bağlantısında otomatik atlanır) -->
+  <div id="intro-splash" class="intro-splash" aria-hidden="true">
+    <div class="splash-inner">
+      <img src="/logo.png" alt="Tüzen Otomotiv" class="splash-logo">
+      <div class="splash-brand">Tüzen Otomotiv</div>
+      <div class="splash-line"><span></span></div>
     </div>
+  </div>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="#giris" class="brand">
+        <img src="/logo.png" alt="Tüzen Otomotiv" class="brand-logo">
+        <span>Tüzen Otomotiv</span>
+      </a>
+      <nav class="site-nav" aria-label="Sayfa içi bağlantılar">
+        <a href="#hakkimizda" data-section="hakkimizda">Hakkımızda</a>
+        <a href="#hizmetler" data-section="hizmetler">Hizmetler</a>
+        <a href="#nasil-calisiyoruz" data-section="nasil-calisiyoruz">Nasıl çalışıyoruz</a>
+        <a href="#iletisim" data-section="iletisim">İletişim</a>
+        <a href="#arac-sorgula" class="nav-cta" data-section="arac-sorgula">Araç sorgula</a>
+      </nav>
+    </div>
+    <div class="scroll-progress" aria-hidden="true"><span id="scroll-progress-bar"></span></div>
   </header>
 
-  <main class="page">
+  <main>
 
-    <!-- 1. ANA EKRAN: ATÖLYE -->
-    <section id="view-workshop" class="view">
-      <div class="toolbar">
-        <div class="summary-line" role="tablist" aria-label="Durum özeti">
-          <button type="button" class="summary-item active" data-filter="ALL" onclick="setFilter('ALL')">
-            <span>Tümü</span>
-            <strong id="sum-all">0</strong>
-          </button>
-          <span class="summary-sep" aria-hidden="true">/</span>
-          <button type="button" class="summary-item" data-filter="Bakimda" onclick="setFilter('Bakimda')">
-            <span>Atölyede</span>
-            <strong id="sum-maintenance">0</strong>
-          </button>
-          <span class="summary-sep" aria-hidden="true">/</span>
-          <button type="button" class="summary-item summary-item-danger" data-filter="Agir Hasarli" onclick="setFilter('Agir Hasarli')">
-            <span>Ağır hasarlı</span>
-            <strong id="sum-heavy">0</strong>
-          </button>
-          <span class="summary-sep" aria-hidden="true">/</span>
-          <button type="button" class="summary-item" data-filter="Musait" onclick="setFilter('Musait')">
-            <span>Teslime hazır</span>
-            <strong id="sum-ready">0</strong>
-          </button>
-          <span class="summary-sep" id="sum-overdue-sep" style="display: none;" aria-hidden="true">/</span>
-          <button type="button" class="summary-item summary-item-danger" id="sum-overdue-btn" data-filter="OVERDUE" onclick="setFilter('OVERDUE')" style="display: none;">
-            <span>Geciken</span>
-            <strong id="sum-overdue">0</strong>
-          </button>
+    <section id="giris" class="section intro-section">
+      <div class="container">
+        <div class="intro-grid">
+          <div class="intro-copy reveal">
+            <h1>Servis ve ekspertiz hizmeti</h1>
+            <p>
+              Tüzen Otomotiv atölyesinde binek ve hafif ticari araçların periyodik bakım, mekanik onarım,
+              kaporta düzeltme ve ekspertiz işlemleri tek çatı altında yürütülür. Kabul edilen her araç için
+              yapılacak işlemler, hasar kayıtları ve tahmini teslim tarihi düzenli olarak kaydedilir.
+              Aracınızın servis aşamalarını size iletilen takip numarasıyla bu sayfanın altından anlık olarak izleyebilirsiniz.
+            </p>
+            <div class="intro-actions">
+              <a href="#arac-sorgula" class="btn btn-primary">Araç durumu sorgula</a>
+              <a href="#hizmetler" class="btn btn-secondary">Hizmetleri incele</a>
+            </div>
+          </div>
+
+          <figure class="media-frame intro-media reveal" data-delay="100">
+            <img src="/images/workshop-bay.jpg" alt="Tüzen Otomotiv atölye servis alanı" width="1280" height="720">
+          </figure>
         </div>
 
-        <div class="search-wrap">
-          <input
-            type="search"
-            id="search-input"
-            placeholder="Plaka, araç, müşteri veya iş ara"
-            oninput="handleSearch()"
-          >
+        <div class="pillars-strip reveal" data-delay="160">
+          <div class="pillar-item">
+            <strong>Kayıtlı işlem takibi</strong>
+            <span>Her araç kabulünde telefon numaranıza özel takip kodu oluşturulur.</span>
+          </div>
+          <div class="pillar-item">
+            <strong>Şeffaf maliyet özeti</strong>
+            <span>Hasar ve bakım kalemleri onaylı tutarlarıyla birlikte açıkça raporlanır.</span>
+          </div>
+          <div class="pillar-item">
+            <strong>Teslim öncesi kontrol</strong>
+            <span>Devam eden işlemler kapatılmadan araç teslim aşamasına alınmaz.</span>
+          </div>
         </div>
       </div>
-
-      <div class="table-wrap">
-        <table class="data-table table-workshop">
-          <thead>
-            <tr>
-              <th class="sortable" data-sort-table="workshop" data-sort-key="plate" onclick="toggleSort('workshop', 'plate')">Plaka<span class="sort-ind"></span></th>
-              <th class="sortable" data-sort-table="workshop" data-sort-key="vehicle" onclick="toggleSort('workshop', 'vehicle')">Araç<span class="sort-ind"></span></th>
-              <th class="sortable" data-sort-table="workshop" data-sort-key="customer" onclick="toggleSort('workshop', 'customer')">Müşteri<span class="sort-ind"></span></th>
-              <th>Yapılan iş</th>
-              <th class="sortable" data-sort-table="workshop" data-sort-key="status" onclick="toggleSort('workshop', 'status')">Durum<span class="sort-ind"></span></th>
-              <th class="num sortable" data-sort-table="workshop" data-sort-key="days" onclick="toggleSort('workshop', 'days')">Atölyede<span class="sort-ind"></span></th>
-              <th class="num sortable" data-sort-table="workshop" data-sort-key="delivery" onclick="toggleSort('workshop', 'delivery')">Teslim tarihi<span class="sort-ind"></span></th>
-              <th class="action-col"></th>
-            </tr>
-          </thead>
-          <tbody id="vehicles-tbody">
-            <tr>
-              <td colspan="8" class="empty-cell">Yükleniyor...</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-
-      <div id="workshop-pagination" class="pagination-bar"></div>
     </section>
 
-    <!-- 2. MÜŞTERİLER -->
-    <section id="view-customers" class="view" style="display: none;">
-      <div class="toolbar">
-        <div class="summary-line" role="tablist" aria-label="Müşteri filtresi">
-          <button type="button" class="summary-item active" data-cust-filter="ALL" onclick="setCustomerFilter('ALL')">
-            <span>Tüm müşteriler</span>
-            <strong id="cust-count-all">0</strong>
-          </button>
-          <span class="summary-sep" aria-hidden="true">/</span>
-          <button type="button" class="summary-item" data-cust-filter="WITH_ACTIVE" onclick="setCustomerFilter('WITH_ACTIVE')">
-            <span>Atölyede aracı olan</span>
-            <strong id="cust-count-active">0</strong>
-          </button>
-          <span class="summary-sep" aria-hidden="true">/</span>
-          <button type="button" class="summary-item" data-cust-filter="MULTI" onclick="setCustomerFilter('MULTI')">
-            <span>Çoklu araç sahibi</span>
-            <strong id="cust-count-multi">0</strong>
-          </button>
-        </div>
+    <section id="hakkimizda" class="section section-tinted">
+      <div class="container">
+        <h2 class="reveal">Biz kimiz ve size ne sunuyoruz?</h2>
+        <div class="about-grid">
+          <div class="about-card reveal">
+            <div class="about-text">
+              <p>
+                Tüzen Otomotiv; günlük kullanımdaki binek otomobillerden kurumsal filo ve hafif ticari
+                araçlara kadar geniş bir araç grubuna bakım, mekanik onarım, kaporta ve ekspertiz hizmeti
+                sunan bağımsız bir oto servis atölyesidir.
+              </p>
+              <p>
+                Atölyeye kabul edilen her araçta önce detaylı ön inceleme yapılır; tespit edilen hasar
+                ve bakım kalemleri yazılı iş emrine dönüştürülür. Sürpriz maliyet yerine tüm aşamaları
+                kayıtlı, onaylı ve teslim sırasında belgelendirilmiş bir servis deneyimi sunuyoruz.
+              </p>
+            </div>
+            <div class="about-meta">
+              <div>
+                <span>Hizmet kapsamı</span>
+                <strong>Bakım, mekanik, kaporta ve ekspertiz</strong>
+              </div>
+              <div>
+                <span>Müşteri takibi</span>
+                <strong>Tek kodla anlık durum ve maliyet özeti</strong>
+              </div>
+            </div>
+          </div>
 
-        <div class="search-wrap">
-          <input
-            type="search"
-            id="customer-search-input"
-            placeholder="Müşteri adı veya telefon ara"
-            oninput="handleCustomerSearch()"
-          >
+          <div class="promise-grid reveal" data-delay="80">
+            <div class="promise-item">
+              <h3>Onaysız işlem yapılmaz</h3>
+              <p>Ekspertiz sonucu çıkan bakım ve parça kalemleri bilginize sunulur, onayınız olmadan ek onarım başlatılmaz.</p>
+            </div>
+            <div class="promise-item">
+              <h3>Ayrıntılı servis ve hasar kaydı</h3>
+              <p>Aracınıza uygulanan her bakım, değişen parça ve giderilen hasar tarih bilgisiyle kayıt altına alınır.</p>
+            </div>
+            <div class="promise-item">
+              <h3>Tek takip numarasıyla çoklu araç</h3>
+              <p>Aynı telefon numarasına kayıtlı birden fazla aracınız varsa tüm araçları tek takip koduyla görebilirsiniz.</p>
+            </div>
+            <div class="promise-item">
+              <h3>İş emri ve teslim doğrulaması</h3>
+              <p>Teslim aşamasında yapılan işlemlerin özeti ve maliyet dökümü kontrol edilerek araç eksiksiz teslim edilir.</p>
+            </div>
+          </div>
         </div>
       </div>
-
-      <div class="table-wrap">
-        <table class="data-table table-customers">
-          <thead>
-            <tr>
-              <th class="sortable" data-sort-table="customers" data-sort-key="name" onclick="toggleSort('customers', 'name')">Müşteri<span class="sort-ind"></span></th>
-              <th>Telefon</th>
-              <th>Araçlar</th>
-              <th class="num sortable" data-sort-table="customers" data-sort-key="count" onclick="toggleSort('customers', 'count')">Araç sayısı<span class="sort-ind"></span></th>
-            </tr>
-          </thead>
-          <tbody id="customers-tbody"></tbody>
-        </table>
-      </div>
-
-      <div id="customers-pagination" class="pagination-bar"></div>
     </section>
 
-    <!-- 3. SERVİS GEÇMİŞİ -->
-    <section id="view-history" class="view" style="display: none;">
-      <div class="toolbar">
-        <div class="summary-line" aria-label="Teslim özeti">
-          <span class="summary-static">
-            <span>Teslim edilen</span>
-            <strong id="hist-count-delivered">0</strong>
-          </span>
+    <section id="hizmetler" class="section">
+      <div class="container">
+        <h2 class="reveal">Hizmetler</h2>
+        <div class="service-grid">
+          <article class="service-item reveal" data-delay="0">
+            <span class="service-index num">01</span>
+            <h3>Periyodik bakım</h3>
+            <p>
+              Üretici bakım aralıklarına uygun düzenli bakım uygulamalarıyla motor ömrü ve yakıt verimliliği korunur.
+              Her bakımda sıvı seviyeleri, filtreler ve güvenlik bileşenleri kontrol listesiyle gözden geçirilir.
+            </p>
+            <ul class="scope-list">
+              <li>15.000 km, 60.000 km ve 100.000 km periyodik bakım paketleri</li>
+              <li>Motor yağı, yağ, hava, yakıt ve polen filtresi değişimi</li>
+              <li>Triger seti, devirdaim pompası ve V-kayışı yenileme</li>
+              <li>Kışlık bakım, antifriz ölçümü, buji ve akü kontrolleri</li>
+            </ul>
+          </article>
+
+          <article class="service-item reveal" data-delay="70">
+            <span class="service-index num">02</span>
+            <h3>Mekanik onarım</h3>
+            <p>
+              Yürüyen aksamdan aktarma organlarına kadar mekanik arızalar arıza kaynağı doğrulanarak onarılır.
+              Gereksiz parça değişimi yerine sorunun kökenine yönelik kalıcı çözümler uygulanır.
+            </p>
+            <ul class="scope-list">
+              <li>Fren balatası, disk ve fren hidroliği yenileme</li>
+              <li>Ön takım, salıncak, amortisör, direksiyon kutusu ve rot balans</li>
+              <li>Baskı balata, volan, DSG kavrama ve şanzıman yağı bakımı</li>
+              <li>Turbo hattı, enjektör, EGR, DPF temizliği ve klima kompresörü</li>
+            </ul>
+          </article>
+
+          <article class="service-item reveal" data-delay="140">
+            <span class="service-index num">03</span>
+            <h3>Kaporta ve hasar onarımı</h3>
+            <p>
+              Park sürtmelerinden ağır çarpışma hasarlarına kadar kaporta ve şasi işlemleri atölye standartlarına
+              uygun ekipmanlarla yürütülür; onarım aşamaları hasar kaydı üzerinden takip edilir.
+            </p>
+            <ul class="scope-list">
+              <li>Boyasız göçük düzeltme (PDR) ve yüzeysel çizik rötuşları</li>
+              <li>Ön ve arka tampon, çamurluk ve kapı sacı onarımı ile lokal boya</li>
+              <li>Ağır hasarlı araçlarda şasi düzeltme, ön panel ve travers değişimi</li>
+              <li>Far grubu, radyatör, klima kondanseri ve airbag sensör kontrolleri</li>
+            </ul>
+          </article>
+
+          <article class="service-item reveal" data-delay="210">
+            <span class="service-index num">04</span>
+            <h3>Ekspertiz</h3>
+            <p>
+              Aracın mevcut mekanik, elektronik ve kaporta durumu objektif ölçümlerle raporlanır.
+              Hem ağır hasar kabulünde hem de bakım sonrası teslim öncesinde kapsamlı kontrol sağlanır.
+            </p>
+            <ul class="scope-list">
+              <li>Elektronik beyin (OBD) arıza kodu taraması ve sensör analizi</li>
+              <li>Motor, soğutma sistemi, alt takım ve yürüyen aksam incelemesi</li>
+              <li>Boya mikron ölçümü ve şasi/panel bütünlük kontrolü</li>
+              <li>Teslim öncesi yol testi ve fren performans doğrulaması</li>
+            </ul>
+          </article>
         </div>
 
-        <div class="search-wrap">
-          <input
-            type="search"
-            id="history-search-input"
-            placeholder="Plaka veya müşteri adı ara"
-            oninput="handleHistorySearch()"
-          >
+        <div class="vehicle-groups reveal" data-delay="80">
+          <div class="group-cell">
+            <strong>Araç segmentleri</strong>
+            <span>Binek otomobiller, SUV ve crossover modeller, hafif ticari ve şirket filo araçları</span>
+          </div>
+          <div class="group-cell">
+            <strong>Motor ve aktarma</strong>
+            <span>Benzinli, dizel ve hibrit motorlar; manuel, tam otomatik, DSG, EDC ve CVT şanzımanlar</span>
+          </div>
         </div>
       </div>
+    </section>
 
-      <div class="table-wrap">
-        <table class="data-table table-history">
-          <thead>
-            <tr>
-              <th class="sortable" data-sort-table="history" data-sort-key="plate" onclick="toggleSort('history', 'plate')">Plaka<span class="sort-ind"></span></th>
-              <th class="sortable" data-sort-table="history" data-sort-key="customer" onclick="toggleSort('history', 'customer')">Müşteri<span class="sort-ind"></span></th>
-              <th>Yapılan iş</th>
-              <th class="num sortable" data-sort-table="history" data-sort-key="cost" onclick="toggleSort('history', 'cost')">Tutar<span class="sort-ind"></span></th>
-              <th class="num sortable" data-sort-table="history" data-sort-key="delivery" onclick="toggleSort('history', 'delivery')">Teslim tarihi<span class="sort-ind"></span></th>
-            </tr>
-          </thead>
-          <tbody id="history-tbody"></tbody>
-        </table>
+    <section id="nasil-calisiyoruz" class="section section-tinted">
+      <div class="container">
+        <h2 class="reveal">Nasıl çalışıyoruz</h2>
+        <div class="process-grid">
+          <div class="process-card reveal">
+            <div class="process-media">
+              <img src="/images/workshop-inspection.jpg" alt="Atölyede mekanik kontrol ve ekspertiz süreci" width="1200" height="900" loading="lazy">
+            </div>
+
+            <div class="process-summary">
+              <h3>Süreç boyunca neleri takip edebilirsiniz?</h3>
+              <div class="process-points">
+                <div class="process-point">
+                  <strong>Güncel atölye durumu</strong>
+                  <span>Atölyede, ağır hasarlı inceleme, teslime hazır veya teslim edildi aşamaları anlık görünür.</span>
+                </div>
+                <div class="process-point">
+                  <strong>Giriş ve teslim tarihi</strong>
+                  <span>Kabul ve tahmini teslim tarihi birlikte yer alır; gecikme varsa açıkça belirtilir.</span>
+                </div>
+                <div class="process-point">
+                  <strong>İşlemler ve hasarlar</strong>
+                  <span>Devam eden veya tamamlanan bakım kalemleri ile hasar durumları tarih sırasıyla listelenir.</span>
+                </div>
+                <div class="process-point">
+                  <strong>Net maliyet dökümü</strong>
+                  <span>Hasar toplamı, bakım toplamı ve çift sayım korumalı genel toplam teslim öncesi görülür.</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <ol class="step-list">
+            <li class="reveal" data-delay="0">
+              <span class="step-num num">1</span>
+              <div class="step-body">
+                <h3>Araç kabulü ve takip numarası SMS'i</h3>
+                <p>
+                  Aracınızın plaka, kilometre ve şikâyet bilgileri servis kaydına alınır. Telefon numaranıza
+                  tanımlanan takip numarası ve doğrudan sorgulama bağlantısı SMS ile paylaşılır.
+                </p>
+              </div>
+            </li>
+            <li class="reveal" data-delay="60">
+              <span class="step-num num">2</span>
+              <div class="step-body">
+                <h3>Ekspertiz ve fiyat bilgisi</h3>
+                <p>
+                  Gerekli mekanik, elektronik veya kaporta incelemeleri yapılır. Yapılacak işler, tahmini
+                  teslim tarihi ve maliyet özeti onayınıza sunulur.
+                </p>
+              </div>
+            </li>
+            <li class="reveal" data-delay="120">
+              <span class="step-num num">3</span>
+              <div class="step-body">
+                <h3>Onarım</h3>
+                <p>
+                  Onayladığınız bakım, parça değişimi veya hasar onarımları ilgili atölye biriminde uygulanır.
+                  Tamamlanan her kalem sistemde güncellenir.
+                </p>
+              </div>
+            </li>
+            <li class="reveal" data-delay="180">
+              <span class="step-num num">4</span>
+              <div class="step-body">
+                <h3>Kontrol</h3>
+                <p>
+                  Tüm servis kalemleri kapandıktan sonra araç son kontrol ve güvenlik testlerinden geçirilir,
+                  durumu teslime hazır olarak işaretlenir.
+                </p>
+              </div>
+            </li>
+            <li class="reveal" data-delay="240">
+              <span class="step-num num">5</span>
+              <div class="step-body">
+                <h3>Teslim</h3>
+                <p>
+                  Yapılan işlemlerin ve maliyet özetinin yer aldığı iş emriyle birlikte aracınız teslim edilir;
+                  servis geçmişiniz kayıt altında saklanır.
+                </p>
+              </div>
+            </li>
+          </ol>
+        </div>
       </div>
+    </section>
 
-      <div id="history-pagination" class="pagination-bar"></div>
+    <section id="sss" class="section">
+      <div class="container">
+        <h2 class="reveal">Sık sorulan sorular</h2>
+        <div class="faq-list">
+          <div class="faq-item reveal" data-delay="0">
+            <h3>Takip numaramı nasıl öğrenebilirim?</h3>
+            <p>
+              Aracınız servise kabul edildiğinde telefon numaranıza özel 10 karakterli takip kodu oluşturulur
+              ve SMS bilgilendirme mesajında sorgulama bağlantısıyla birlikte iletilir. Aynı telefonla kayıtlı
+              birden fazla aracınız varsa hepsi aynı kod üzerinden görünür.
+            </p>
+          </div>
+          <div class="faq-item reveal" data-delay="60">
+            <h3>Ekspertiz sonrası ek bir arıza çıkarsa ne olur?</h3>
+            <p>
+              Söküm veya detaylı kontrol sırasında ek bir parça ya da işçilik ihtiyacı tespit edilirse
+              işlem yapılmadan önce sizinle iletişime geçilir ve onayınız alındıktan sonra iş emrine eklenir.
+            </p>
+          </div>
+          <div class="faq-item reveal" data-delay="120">
+            <h3>Hasar toplamı ve bakım toplamı genel toplama nasıl yansır?</h3>
+            <p>
+              Aynı onarım kalemine ait hasar tahmini ile servis tutarı genel toplamda çift sayılmaz.
+              Sorgulama ekranında hasar toplamı, bakım toplamı ve net genel toplam ayrı satırlarda gösterilir.
+            </p>
+          </div>
+          <div class="faq-item reveal" data-delay="180">
+            <h3>Aracımı teslim aldıktan sonra takip numarası ne kadar süre aktif kalır?</h3>
+            <p>
+              Tüm araçlarınız teslim edildikten sonra servis özeti 30 gün boyunca takip numarasıyla
+              görüntülenebilir. Kişisel verilerin korunması amacıyla 30 günün sonunda kod sorgulamaya kapatılır.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="arac-sorgula" class="section section-tinted track-section">
+      <div class="container">
+        <div class="track-panel reveal">
+          <div class="track-panel-head">
+            <h2>Aracınızın durumunu öğrenin</h2>
+            <p class="track-lead">
+              Servis kabulünde size iletilen 10 karakterli takip numarasını girerek aracınızın güncel durumunu,
+              yapılan işlemleri, hasar kalemlerini ve maliyet özetini görüntüleyebilirsiniz.
+            </p>
+            <form id="track-form" class="track-form" novalidate>
+              <label for="track-code-input" class="sr-only">Takip numaranız</label>
+              <input
+                type="text"
+                id="track-code-input"
+                name="code"
+                placeholder="Takip numaranız"
+                autocomplete="off"
+                autocapitalize="characters"
+                spellcheck="false"
+                maxlength="20"
+                required
+              >
+              <button type="submit" id="track-submit-btn" class="btn btn-primary">Sorgula</button>
+            </form>
+          </div>
+
+          <div id="track-status" class="track-status" aria-live="polite"></div>
+          <div id="track-results" class="track-results"></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="iletisim" class="section contact-section">
+      <div class="container">
+        <h2 class="reveal">İletişim</h2>
+        <dl class="contact-grid reveal" data-delay="60">
+          <div class="contact-cell">
+            <dt>Adres</dt>
+            <dd>Atatürk Oto Sanayi Sitesi, 2. Kısım 14. Sokak No: 28, Maslak / Sarıyer, İstanbul</dd>
+          </div>
+          <div class="contact-cell">
+            <dt>Telefon</dt>
+            <dd class="num">0 555 555 55 55</dd>
+          </div>
+          <div class="contact-cell">
+            <dt>Çalışma saatleri</dt>
+            <dd class="num">Pazartesi – Cuma: 08:30 – 18:30<br>Cumartesi: 09:00 – 17:00</dd>
+          </div>
+        </dl>
+      </div>
     </section>
 
   </main>
 
-  <!-- MODAL: ARAÇ KABULÜ -->
-  <div class="modal-backdrop" id="add-modal" onclick="handleBackdropClick(event, closeAddModal)">
-    <div class="modal-dialog">
-      <div class="modal-header">
-        <h2>Araç kabulü</h2>
-        <button type="button" class="modal-close" onclick="closeAddModal()" aria-label="Kapat">&times;</button>
-      </div>
-
-      <form id="add-vehicle-form" onsubmit="handleAddVehicle(event)">
-        <div class="modal-body modal-scroll">
-          <div class="form-grid">
-            <div class="form-group">
-              <label for="add-plate">Plaka</label>
-              <input type="text" id="add-plate" required placeholder="34 ABC 123" class="input-plate">
-            </div>
-            <div class="form-group">
-              <div class="label-row">
-                <label for="add-brand-select">Marka</label>
-                <button type="button" class="text-btn" id="btn-toggle-brand" onclick="toggleBrandMode()">Elle yaz</button>
-              </div>
-              <select id="add-brand-select" onchange="onBrandSelectChange(this.value)">
-                <option value="">Marka seçin</option>
-              </select>
-              <input type="text" id="add-brand-input" placeholder="Marka adı" style="display: none;">
-            </div>
-            <div class="form-group">
-              <div class="label-row">
-                <label for="add-model-select">Model</label>
-                <button type="button" class="text-btn" id="btn-toggle-model" onclick="toggleModelMode()">Elle yaz</button>
-              </div>
-              <select id="add-model-select" onchange="onModelSelectChange(this.value)" disabled>
-                <option value="">Önce marka seçin</option>
-              </select>
-              <input type="text" id="add-model-input" placeholder="Model adı" style="display: none;">
-            </div>
-            <div class="form-group">
-              <label for="add-year">Model yılı</label>
-              <input type="number" id="add-year" value="2023" min="1990" max="2030">
-            </div>
-            <div class="form-group">
-              <label for="add-status">Durum</label>
-              <select id="add-status">
-                <option value="Bakimda">Atölyede</option>
-                <option value="Agir Hasarli">Ağır hasarlı</option>
-                <option value="Musait">Teslime hazır</option>
-              </select>
-            </div>
-            <div class="form-group">
-              <label for="add-mileage">Kilometre</label>
-              <input type="text" id="add-mileage" placeholder="85.000">
-            </div>
-            <div class="form-group">
-              <label for="add-intake-date">Giriş tarihi</label>
-              <input type="date" lang="tr" id="add-intake-date" onchange="updateAddDateHints()">
-              <span class="date-tr-hint num" id="add-intake-text">—</span>
-            </div>
-            <div class="form-group">
-              <label for="add-delivery-date">Teslim tarihi</label>
-              <input type="date" lang="tr" id="add-delivery-date" onchange="updateAddDateHints()">
-              <span class="date-tr-hint num" id="add-delivery-text">—</span>
-            </div>
-          </div>
-
-          <div class="section-divider"></div>
-
-          <div class="form-grid">
-            <div class="form-group">
-              <label for="add-customer">Müşteri adı</label>
-              <input type="text" id="add-customer" required placeholder="Ad Soyad">
-            </div>
-            <div class="form-group">
-              <label for="add-phone">Telefon</label>
-              <input type="tel" id="add-phone" placeholder="05XX XXX XX XX">
-            </div>
-          </div>
-
-          <div class="section-divider"></div>
-
-          <label class="check-row">
-            <input type="checkbox" id="add-has-damage" onchange="toggleDamageInputs()">
-            <span>Giriş hasar kaydı ekle</span>
-          </label>
-
-          <div id="damage-inputs" style="display: none; margin-top: 12px;">
-            <div class="form-grid">
-              <div class="form-group">
-                <label for="add-damage-part">Hasarlı bölge</label>
-                <input type="text" id="add-damage-part" placeholder="Sol ön çamurluk">
-              </div>
-              <div class="form-group">
-                <label for="add-damage-severity">Derece</label>
-                <select id="add-damage-severity">
-                  <option value="Hafif">Hafif</option>
-                  <option value="Orta" selected>Orta</option>
-                  <option value="Ağır">Ağır</option>
-                </select>
-              </div>
-            </div>
-            <div class="form-group" style="margin-top: 10px;">
-              <label for="add-damage-desc">Açıklama</label>
-              <input type="text" id="add-damage-desc" placeholder="Hasar detayı">
-            </div>
-          </div>
-        </div>
-
-        <div class="modal-footer">
-          <button type="button" class="btn btn-secondary" onclick="closeAddModal()">Vazgeç</button>
-          <button type="submit" class="btn btn-primary">Kaydet</button>
-        </div>
-      </form>
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span class="footer-brand">© 2026 Tüzen Otomotiv. Tüm hakları saklıdır.</span>
+      <nav class="footer-nav" aria-label="Alt bağlantılar">
+        <a href="#hakkimizda">Hakkımızda</a>
+        <a href="#hizmetler">Hizmetler</a>
+        <a href="#nasil-calisiyoruz">Nasıl çalışıyoruz</a>
+        <a href="#iletisim">İletişim</a>
+        <a href="#arac-sorgula">Araç sorgula</a>
+      </nav>
     </div>
-  </div>
+  </footer>
 
-  <!-- MODAL: ARAÇ DETAYI -->
-  <div class="modal-backdrop" id="detail-modal" onclick="handleBackdropClick(event, closeDetailModal)">
-    <div class="modal-dialog modal-wide">
-      <div class="modal-header">
-        <div class="detail-title-row">
-          <span class="plate-tag plate-tag-lg" id="detail-plate">34 ABC 123</span>
-          <span class="detail-vehicle" id="detail-vehicle-title">Volkswagen Golf</span>
-        </div>
-        <div class="detail-header-actions">
-          <button type="button" class="text-btn text-btn-danger" id="detail-delete-btn" onclick="deleteSelectedVehicle()">Kaydı sil</button>
-          <button type="button" class="modal-close" onclick="closeDetailModal()" aria-label="Kapat">&times;</button>
-        </div>
-      </div>
-
-      <div class="modal-body modal-scroll">
-        <!-- Durum ve Türkçe tarih karşılıkları -->
-        <div class="detail-controls">
-          <div class="form-group">
-            <label for="detail-status-select">Durum</label>
-            <select id="detail-status-select" onchange="handleDetailStatusChange()">
-              <option value="Bakimda">Atölyede</option>
-              <option value="Agir Hasarli">Ağır hasarlı</option>
-              <option value="Musait">Teslime hazır</option>
-              <option value="Teslim Edildi" disabled hidden>Teslim edildi</option>
-            </select>
-          </div>
-          <div class="form-group">
-            <label for="detail-intake-date">Giriş tarihi</label>
-            <input type="date" lang="tr" id="detail-intake-date" onchange="handleDetailDateChange()">
-            <span class="date-tr-hint num" id="detail-intake-text">—</span>
-          </div>
-          <div class="form-group">
-            <label for="detail-delivery-date">Teslim tarihi</label>
-            <input type="date" lang="tr" id="detail-delivery-date" onchange="handleDetailDateChange()">
-            <span class="date-tr-hint num" id="detail-delivery-text">—</span>
-          </div>
-          <div class="form-group">
-            <label>Atölye süresi</label>
-            <div class="detail-static-val" id="detail-days-label">—</div>
-          </div>
-        </div>
-
-        <!-- Teknik bilgiler -->
-        <div class="specs-row">
-          <div class="spec-cell">
-            <span class="spec-label">Müşteri</span>
-            <span class="spec-val" id="spec-customer">—</span>
-          </div>
-          <div class="spec-cell">
-            <span class="spec-label">Telefon</span>
-            <span class="spec-val num" id="spec-phone">—</span>
-          </div>
-          <div class="spec-cell">
-            <span class="spec-label">Model yılı</span>
-            <span class="spec-val num" id="spec-year">—</span>
-          </div>
-          <div class="spec-cell">
-            <span class="spec-label">Kilometre</span>
-            <span class="spec-val num" id="spec-km">—</span>
-          </div>
-          <div class="spec-cell">
-            <span class="spec-label">Yakıt / Şanzıman</span>
-            <span class="spec-val" id="spec-fuel">—</span>
-          </div>
-          <div class="spec-cell spec-cell-vin" onclick="copyVinToClipboard()" title="Kopyalamak için tıklayın">
-            <span class="spec-label">Şasi no</span>
-            <span class="spec-val num" id="spec-vin">—</span>
-          </div>
-        </div>
-
-        <!-- Hasar kayıtları -->
-        <div class="detail-block">
-          <div class="block-header">
-            <h3>Hasar kayıtları</h3>
-            <button type="button" class="text-btn" onclick="toggleAddDamageForm()">Hasar ekle</button>
-          </div>
-
-          <div id="inline-damage-form" class="inline-form" style="display: none;">
-            <div class="form-group">
-              <label for="quick-damage-preset">Hazır şablon</label>
-              <select id="quick-damage-preset" onchange="applyDamagePreset(this.value)">
-                <option value="">Şablon seçin</option>
-                <option value="bumper_scratch">Ön/arka tampon — sürtme ve çizik (lokal boya)</option>
-                <option value="fender_dent">Çamurluk — göçük ve sürtme (PDR)</option>
-                <option value="hood_stone">Motor kaputu — taş vuruğu ve rötuş</option>
-                <option value="door_park">Kapı sacı — otopark sürtmesi</option>
-                <option value="heavy_crash">Ön panel ve şasi — ağır hasar</option>
-                <option value="mechanic_wear">Mekanik aşınma — parça değişimi</option>
-              </select>
-            </div>
-            <div class="form-grid form-grid-3" style="margin-top: 10px;">
-              <input type="text" id="new-dmg-part" placeholder="Hasarlı bölge">
-              <select id="new-dmg-severity">
-                <option value="Hafif">Hafif</option>
-                <option value="Orta">Orta</option>
-                <option value="Ağır">Ağır</option>
-              </select>
-              <input type="text" id="new-dmg-cost" placeholder="Tahmini tutar">
-            </div>
-            <input type="text" id="new-dmg-desc" placeholder="Açıklama" style="margin-top: 10px;">
-            <div class="inline-actions">
-              <button type="button" class="btn btn-secondary btn-sm" onclick="toggleAddDamageForm()">İptal</button>
-              <button type="button" class="btn btn-primary btn-sm" onclick="submitNewDamage()">Kaydet</button>
-            </div>
-          </div>
-
-          <div id="detail-damages-list" class="record-list"></div>
-        </div>
-
-        <!-- Servis ve bakım kayıtları -->
-        <div class="detail-block">
-          <div class="block-header">
-            <h3>Servis ve bakım kayıtları</h3>
-            <button type="button" class="text-btn" onclick="toggleAddServiceForm()">Bakım ekle</button>
-          </div>
-
-          <div id="inline-service-form" class="inline-form" style="display: none;">
-            <div class="form-group">
-              <label for="quick-service-preset">Hazır bakım paketi</label>
-              <select id="quick-service-preset" onchange="applyServicePreset(this.value)">
-                <option value="">Paket seçin</option>
-                <option value="15k">15.000 km periyodik bakım — 4.500 ₺</option>
-                <option value="60k">60.000 km ağır bakım — 14.500 ₺</option>
-                <option value="100k">100.000 km genel revizyon — 18.000 ₺</option>
-                <option value="300k">300.000 km kapsamlı bakım — 28.500 ₺</option>
-                <option value="brake">Fren sistemi ve balata değişimi — 3.800 ₺</option>
-                <option value="ac">Klima bakımı ve gaz dolumu — 2.200 ₺</option>
-                <option value="front">Ön takım ve süspansiyon revizyonu — 8.500 ₺</option>
-                <option value="checkup">Genel ekspertiz ve kontrol — 3.000 ₺</option>
-              </select>
-            </div>
-            <div class="form-grid" style="margin-top: 10px;">
-              <input type="text" id="new-srv-type" placeholder="İşlem adı">
-              <input type="text" id="new-srv-cost" placeholder="Tutar">
-            </div>
-            <textarea id="new-srv-details" rows="2" placeholder="Değişen parçalar ve notlar" style="margin-top: 10px;"></textarea>
-            <div class="inline-actions">
-              <button type="button" class="btn btn-secondary btn-sm" onclick="toggleAddServiceForm()">İptal</button>
-              <button type="button" class="btn btn-primary btn-sm" onclick="submitNewService()">Kaydet</button>
-            </div>
-          </div>
-
-          <div id="detail-services-list" class="record-list"></div>
-        </div>
-
-        <!-- Maliyet özeti -->
-        <div class="cost-summary" id="detail-cost-summary">
-          <div class="cost-row">
-            <span>Hasar Toplamı</span>
-            <span class="num" id="cost-damage-total">0 ₺</span>
-          </div>
-          <div class="cost-row">
-            <span>Bakım Toplamı</span>
-            <span class="num" id="cost-service-total">0 ₺</span>
-          </div>
-          <div class="cost-row cost-row-total">
-            <span>Genel Toplam</span>
-            <span class="num" id="cost-grand-total">0 ₺</span>
-          </div>
-          <div class="cost-note" id="cost-overlap-note" style="display: none;"></div>
-        </div>
-      </div>
-
-      <div class="modal-footer modal-footer-between">
-        <button type="button" class="btn btn-secondary" onclick="printWorkOrder()">İş Emri Yazdır</button>
-        <div class="footer-right-actions">
-          <button type="button" class="btn btn-primary" id="detail-deliver-btn" onclick="confirmDeliverVehicle(selectedVehicleId)" style="display: none;">Teslim et</button>
-          <button type="button" class="btn btn-secondary" onclick="closeDetailModal()">Kapat</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- MODAL: ONAY VE UYARI -->
-  <div class="modal-backdrop modal-backdrop-top" id="app-dialog-modal" onclick="handleBackdropClick(event, closeAppDialog)">
-    <div class="modal-dialog modal-narrow">
-      <div class="modal-header">
-        <h2 id="app-dialog-title">Bilgi</h2>
-        <button type="button" class="modal-close" onclick="closeAppDialog(false)" aria-label="Kapat">&times;</button>
-      </div>
-      <div class="modal-body" id="app-dialog-body"></div>
-      <div class="modal-footer" id="app-dialog-footer"></div>
-    </div>
-  </div>
-
-  <div id="toast-container" class="toast-container" aria-live="polite"></div>
-
-  <!-- YALNIZCA YAZDIRMA (@media print) İÇİN İŞ EMRİ ÇIKTI ALANI -->
-  <section id="print-work-order" class="print-work-order" aria-hidden="true"></section>
-
-  <script src="app.js"></script>
+  <script src="/site.js"></script>
 </body>
 </html>

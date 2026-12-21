@@ -72,6 +72,13 @@ button, input, select, textarea {
   min-width: 0;
 }
 
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-shrink: 0;
+}
+
 .brand {
   display: inline-flex;
   align-items: center;
@@ -1060,6 +1067,28 @@ button, input, select, textarea {
   color: var(--text-muted);
 }
 
+/* Takip kodu ve SMS kaydı */
+.tracking-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.tracking-code-tag {
+  display: inline-block;
+  padding: 2px 8px;
+  background: var(--bg-subtle);
+  border: 1px solid #d4d8de;
+  border-radius: var(--radius);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  user-select: all;
+}
+
 /* ---------------- DİYALOG ---------------- */
 .dialog-text {
   font-size: 14.5px;
@@ -1122,37 +1151,386 @@ button, input, select, textarea {
   display: none;
 }
 
-/* ---------------- RESPONSIVE ---------------- */
+/* ---------------- RESPONSIVE (TABLET VE MOBİL) ---------------- */
+
+/* Yatay tablet ve orta ekranlar (721px – 1120px) */
+@media (max-width: 1120px) {
+  .topbar-inner {
+    padding: 0 20px;
+  }
+
+  .page {
+    padding: 14px 20px 24px;
+  }
+
+  .table-wrap {
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .table-workshop {
+    min-width: 760px;
+  }
+
+  .table-workshop th:nth-child(1) { width: 120px; }
+  .table-workshop th:nth-child(2) { width: 20%; }
+  .table-workshop th:nth-child(3) { width: 13%; }
+  .table-workshop th:nth-child(4) { width: auto; }
+  .table-workshop th:nth-child(5) { width: 114px; }
+  .table-workshop th:nth-child(6) { width: 74px; }
+  .table-workshop th:nth-child(7) { width: 146px; }
+  .table-workshop th:nth-child(8) { width: 96px; }
+
+  .data-table thead th,
+  .data-table td {
+    padding-left: 7px;
+    padding-right: 7px;
+    font-size: 14px;
+  }
+
+  .data-table .action-col {
+    width: 96px;
+    padding: 0 10px 0 6px;
+  }
+
+  .table-customers,
+  .table-history {
+    min-width: 640px;
+  }
+}
+
+/* Dikey tabletler (<= 900px) */
 @media (max-width: 900px) {
   .topbar-inner {
-    padding: 0 16px;
+    height: auto;
+    flex-wrap: wrap;
+    padding: 10px 16px;
+    gap: 8px 16px;
   }
+
+  .topbar-left {
+    gap: 14px 24px;
+    flex-wrap: wrap;
+  }
+
+  .nav-link {
+    height: 36px;
+  }
+
   .page {
-    padding: 18px 16px 40px;
+    padding: 14px 16px 28px;
   }
+
+  .toolbar {
+    gap: 10px;
+  }
+
+  .search-wrap {
+    width: 100%;
+  }
+
+  .search-wrap input {
+    height: 40px;
+  }
+
+  .summary-item {
+    min-height: 34px;
+    padding: 5px 2px;
+  }
+
   .detail-controls {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+
   .specs-row {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
-@media (max-width: 640px) {
-  .topbar-left {
-    gap: 16px;
+/* Telefonlar (<= 720px): tablo satırları temiz mobil kartlara dönüşür */
+@media (max-width: 720px) {
+  .topbar-inner {
+    padding: 10px 14px 0;
+    gap: 0;
   }
-  .topnav {
+
+  .topbar-left {
+    display: contents;
+  }
+
+  .brand {
+    order: 1;
+    padding-bottom: 10px;
+    font-size: 16px;
+  }
+
+  .brand-logo {
+    height: 26px;
+  }
+
+  .topbar-right {
+    order: 2;
+    padding-bottom: 10px;
     gap: 12px;
   }
+
+  .topbar-right .btn {
+    height: 34px;
+    padding: 0 12px;
+    font-size: 13.5px;
+  }
+
+  .topnav {
+    order: 3;
+    width: 100%;
+    border-top: 1px solid var(--border);
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .nav-link {
+    height: 40px;
+    font-size: 14px;
+  }
+
+  .page {
+    padding: 12px 12px 28px;
+  }
+
+  .toolbar {
+    padding-bottom: 12px;
+    margin-bottom: 10px;
+  }
+
+  .summary-line {
+    gap: 4px 8px;
+  }
+
+  .summary-item {
+    font-size: 13.5px;
+  }
+
+  .table-wrap {
+    overflow-x: visible;
+    background: transparent;
+  }
+
+  .data-table,
+  .table-workshop,
+  .table-customers,
+  .table-history {
+    min-width: 0;
+    table-layout: auto;
+    display: block;
+    width: 100%;
+  }
+
+  .data-table thead {
+    display: none;
+  }
+
+  .data-table tbody {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .data-table tbody tr {
+    display: block;
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 10px 12px;
+  }
+
+  .data-table tbody tr.row-overdue {
+    border-left: 3px solid var(--danger);
+  }
+
+  .data-table tbody tr.row-overdue td:first-child {
+    border-left: none;
+    padding-left: 0;
+  }
+
+  .data-table tbody td {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    padding: 5px 0 !important;
+    border: none;
+    font-size: 14px;
+    text-align: right;
+    white-space: normal;
+  }
+
+  .data-table tbody td::before {
+    content: attr(data-label);
+    flex-shrink: 0;
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--text-muted);
+    text-align: left;
+  }
+
+  .data-table tbody td.plate-cell {
+    padding-bottom: 8px !important;
+    margin-bottom: 4px;
+    border-bottom: 1px solid var(--border);
+    align-items: center;
+  }
+
+  .table-workshop td:nth-child(3) {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+  }
+
+  .data-table tbody td.action-col {
+    width: 100%;
+    padding-top: 10px !important;
+    margin-top: 6px;
+    border-top: 1px solid var(--border);
+    display: block;
+    text-align: left;
+  }
+
+  .data-table tbody td.action-col::before {
+    display: none;
+  }
+
+  .data-table tbody td.action-col:empty {
+    display: none;
+  }
+
+  .data-table tbody td.action-col .btn-deliver {
+    width: 100%;
+    height: 38px;
+    line-height: 36px;
+    font-size: 14px;
+  }
+
+  .data-table tbody td.empty-cell {
+    display: block;
+    text-align: center;
+    padding: 28px 12px !important;
+  }
+
+  .data-table tbody td.empty-cell::before {
+    display: none;
+  }
+
+  .customer-vehicles-inline {
+    justify-content: flex-end;
+  }
+
+  .pagination-bar {
+    padding: 12px 2px 0;
+    justify-content: center;
+    gap: 10px;
+  }
+
+  .pagination-controls {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .pagination-controls .btn-sm {
+    height: 38px;
+    padding: 0 16px;
+  }
+
+  /* Modallar mobilde tam rahat kullanılır */
+  .modal-backdrop {
+    padding: 8px;
+    align-items: flex-end;
+  }
+
+  .modal-dialog {
+    max-height: 94dvh;
+  }
+
+  .modal-header {
+    padding: 12px 14px;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+  }
+
+  .detail-title-row {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .detail-vehicle {
+    white-space: normal;
+  }
+
+  .modal-body {
+    padding: 14px;
+  }
+
+  .modal-scroll {
+    max-height: calc(94dvh - 118px);
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .modal-footer {
+    padding: 12px 14px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .modal-footer-between {
+    justify-content: space-between;
+  }
+
+  .footer-right-actions {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
   .form-grid,
   .form-grid-3,
   .detail-controls,
   .specs-row {
     grid-template-columns: 1fr;
   }
-  .search-wrap {
+
+  .form-group input,
+  .form-group select,
+  .form-group textarea,
+  .inline-form input,
+  .inline-form select,
+  .inline-form textarea,
+  .search-wrap input {
+    min-height: 42px;
+    font-size: 16px; /* iOS Safari otomatik yakınlaştırmayı önler */
+  }
+
+  .block-header {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .record-row {
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .record-side {
     width: 100%;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .toast-container {
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+  }
+
+  .toast {
+    max-width: none;
   }
 }
 

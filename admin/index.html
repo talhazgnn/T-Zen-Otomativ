@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Tüzen Otomotiv — Yönetim</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/yonetim/style.css">
+</head>
+<body>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="topbar-left">
+        <a href="#workshop" class="brand" onclick="switchView('workshop', event)">
+          <!-- Kullanıcının public/logo.png görseli -->
+          <img src="/logo.png" alt="Tüzen Otomotiv" class="brand-logo">
+          <span>Tüzen Otomotiv</span>
+        </a>
+        <nav class="topnav" aria-label="Ana menü">
+          <a href="#workshop" class="nav-link active" data-view="workshop" onclick="switchView('workshop', event)">Atölye</a>
+          <a href="#customers" class="nav-link" data-view="customers" onclick="switchView('customers', event)">Müşteriler</a>
+          <a href="#history" class="nav-link" data-view="history" onclick="switchView('history', event)">Servis geçmişi</a>
+        </nav>
+      </div>
+      <div class="topbar-right">
+        <button type="button" class="btn btn-primary" onclick="openAddModal()">Araç kabulü</button>
+        <button type="button" class="text-btn" onclick="logoutAdmin()">Çıkış yap</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="page">
+
+    <!-- 1. ANA EKRAN: ATÖLYE -->
+    <section id="view-workshop" class="view">
+      <div class="toolbar">
+        <div class="summary-line" role="tablist" aria-label="Durum özeti">
+          <button type="button" class="summary-item active" data-filter="ALL" onclick="setFilter('ALL')">
+            <span>Tümü</span>
+            <strong id="sum-all">0</strong>
+          </button>
+          <span class="summary-sep" aria-hidden="true">/</span>
+          <button type="button" class="summary-item" data-filter="Bakimda" onclick="setFilter('Bakimda')">
+            <span>Atölyede</span>
+            <strong id="sum-maintenance">0</strong>
+          </button>
+          <span class="summary-sep" aria-hidden="true">/</span>
+          <button type="button" class="summary-item summary-item-danger" data-filter="Agir Hasarli" onclick="setFilter('Agir Hasarli')">
+            <span>Ağır hasarlı</span>
+            <strong id="sum-heavy">0</strong>
+          </button>
+          <span class="summary-sep" aria-hidden="true">/</span>
+          <button type="button" class="summary-item" data-filter="Musait" onclick="setFilter('Musait')">
+            <span>Teslime hazır</span>
+            <strong id="sum-ready">0</strong>
+          </button>
+          <span class="summary-sep" id="sum-overdue-sep" style="display: none;" aria-hidden="true">/</span>
+          <button type="button" class="summary-item summary-item-danger" id="sum-overdue-btn" data-filter="OVERDUE" onclick="setFilter('OVERDUE')" style="display: none;">
+            <span>Geciken</span>
+            <strong id="sum-overdue">0</strong>
+          </button>
+        </div>
+
+        <div class="search-wrap">
+          <input
+            type="search"
+            id="search-input"
+            placeholder="Plaka, araç, müşteri veya iş ara"
+            oninput="handleSearch()"
+          >
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table class="data-table table-workshop">
+          <thead>
+            <tr>
+              <th class="sortable" data-sort-table="workshop" data-sort-key="plate" onclick="toggleSort('workshop', 'plate')">Plaka<span class="sort-ind"></span></th>
+              <th class="sortable" data-sort-table="workshop" data-sort-key="vehicle" onclick="toggleSort('workshop', 'vehicle')">Araç<span class="sort-ind"></span></th>
+              <th class="sortable" data-sort-table="workshop" data-sort-key="customer" onclick="toggleSort('workshop', 'customer')">Müşteri<span class="sort-ind"></span></th>
+              <th>Yapılan iş</th>
+              <th class="sortable" data-sort-table="workshop" data-sort-key="status" onclick="toggleSort('workshop', 'status')">Durum<span class="sort-ind"></span></th>
+              <th class="num sortable" data-sort-table="workshop" data-sort-key="days" onclick="toggleSort('workshop', 'days')">Atölyede<span class="sort-ind"></span></th>
+              <th class="num sortable" data-sort-table="workshop" data-sort-key="delivery" onclick="toggleSort('workshop', 'delivery')">Teslim tarihi<span class="sort-ind"></span></th>
+              <th class="action-col"></th>
+            </tr>
+          </thead>
+          <tbody id="vehicles-tbody">
+            <tr>
+              <td colspan="8" class="empty-cell">Yükleniyor...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div id="workshop-pagination" class="pagination-bar"></div>
+    </section>
+
+    <!-- 2. MÜŞTERİLER -->
+    <section id="view-customers" class="view" style="display: none;">
+      <div class="toolbar">
+        <div class="summary-line" role="tablist" aria-label="Müşteri filtresi">
+          <button type="button" class="summary-item active" data-cust-filter="ALL" onclick="setCustomerFilter('ALL')">
+            <span>Tüm müşteriler</span>
+            <strong id="cust-count-all">0</strong>
+          </button>
+          <span class="summary-sep" aria-hidden="true">/</span>
+          <button type="button" class="summary-item" data-cust-filter="WITH_ACTIVE" onclick="setCustomerFilter('WITH_ACTIVE')">
+            <span>Atölyede aracı olan</span>
+            <strong id="cust-count-active">0</strong>
+          </button>
+          <span class="summary-sep" aria-hidden="true">/</span>
+          <button type="button" class="summary-item" data-cust-filter="MULTI" onclick="setCustomerFilter('MULTI')">
+            <span>Çoklu araç sahibi</span>
+            <strong id="cust-count-multi">0</strong>
+          </button>
+        </div>
+
+        <div class="search-wrap">
+          <input
+            type="search"
+            id="customer-search-input"
+            placeholder="Müşteri adı veya telefon ara"
+            oninput="handleCustomerSearch()"
+          >
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table class="data-table table-customers">
+          <thead>
+            <tr>
+              <th class="sortable" data-sort-table="customers" data-sort-key="name" onclick="toggleSort('customers', 'name')">Müşteri<span class="sort-ind"></span></th>
+              <th>Telefon</th>
+              <th>Araçlar</th>
+              <th class="num sortable" data-sort-table="customers" data-sort-key="count" onclick="toggleSort('customers', 'count')">Araç sayısı<span class="sort-ind"></span></th>
+            </tr>
+          </thead>
+          <tbody id="customers-tbody"></tbody>
+        </table>
+      </div>
+
+      <div id="customers-pagination" class="pagination-bar"></div>
+    </section>
+
+    <!-- 3. SERVİS GEÇMİŞİ -->
+    <section id="view-history" class="view" style="display: none;">
+      <div class="toolbar">
+        <div class="summary-line" aria-label="Teslim özeti">
+          <span class="summary-static">
+            <span>Teslim edilen</span>
+            <strong id="hist-count-delivered">0</strong>
+          </span>
+        </div>
+
+        <div class="search-wrap">
+          <input
+            type="search"
+            id="history-search-input"
+            placeholder="Plaka veya müşteri adı ara"
+            oninput="handleHistorySearch()"
+          >
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table class="data-table table-history">
+          <thead>
+            <tr>
+              <th class="sortable" data-sort-table="history" data-sort-key="plate" onclick="toggleSort('history', 'plate')">Plaka<span class="sort-ind"></span></th>
+              <th class="sortable" data-sort-table="history" data-sort-key="customer" onclick="toggleSort('history', 'customer')">Müşteri<span class="sort-ind"></span></th>
+              <th>Yapılan iş</th>
+              <th class="num sortable" data-sort-table="history" data-sort-key="cost" onclick="toggleSort('history', 'cost')">Tutar<span class="sort-ind"></span></th>
+              <th class="num sortable" data-sort-table="history" data-sort-key="delivery" onclick="toggleSort('history', 'delivery')">Teslim tarihi<span class="sort-ind"></span></th>
+            </tr>
+          </thead>
+          <tbody id="history-tbody"></tbody>
+        </table>
+      </div>
+
+      <div id="history-pagination" class="pagination-bar"></div>
+    </section>
+
+  </main>
+
+  <!-- MODAL: ARAÇ KABULÜ -->
+  <div class="modal-backdrop" id="add-modal" onclick="handleBackdropClick(event, closeAddModal)">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h2>Araç kabulü</h2>
+        <button type="button" class="modal-close" onclick="closeAddModal()" aria-label="Kapat">&times;</button>
+      </div>
+
+      <form id="add-vehicle-form" onsubmit="handleAddVehicle(event)">
+        <div class="modal-body modal-scroll">
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="add-plate">Plaka</label>
+              <input type="text" id="add-plate" required placeholder="34 ABC 123" class="input-plate">
+            </div>
+            <div class="form-group">
+              <div class="label-row">
+                <label for="add-brand-select">Marka</label>
+                <button type="button" class="text-btn" id="btn-toggle-brand" onclick="toggleBrandMode()">Elle yaz</button>
+              </div>
+              <select id="add-brand-select" onchange="onBrandSelectChange(this.value)">
+                <option value="">Marka seçin</option>
+              </select>
+              <input type="text" id="add-brand-input" placeholder="Marka adı" style="display: none;">
+            </div>
+            <div class="form-group">
+              <div class="label-row">
+                <label for="add-model-select">Model</label>
+                <button type="button" class="text-btn" id="btn-toggle-model" onclick="toggleModelMode()">Elle yaz</button>
+              </div>
+              <select id="add-model-select" onchange="onModelSelectChange(this.value)" disabled>
+                <option value="">Önce marka seçin</option>
+              </select>
+              <input type="text" id="add-model-input" placeholder="Model adı" style="display: none;">
+            </div>
+            <div class="form-group">
+              <label for="add-year">Model yılı</label>
+              <input type="number" id="add-year" value="2023" min="1990" max="2030">
+            </div>
+            <div class="form-group">
+              <label for="add-status">Durum</label>
+              <select id="add-status">
+                <option value="Bakimda">Atölyede</option>
+                <option value="Agir Hasarli">Ağır hasarlı</option>
+                <option value="Musait">Teslime hazır</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="add-mileage">Kilometre</label>
+              <input type="text" id="add-mileage" placeholder="85.000">
+            </div>
+            <div class="form-group">
+              <label for="add-intake-date">Giriş tarihi</label>
+              <input type="date" lang="tr" id="add-intake-date" onchange="updateAddDateHints()">
+              <span class="date-tr-hint num" id="add-intake-text">—</span>
+            </div>
+            <div class="form-group">
+              <label for="add-delivery-date">Teslim tarihi</label>
+              <input type="date" lang="tr" id="add-delivery-date" onchange="updateAddDateHints()">
+              <span class="date-tr-hint num" id="add-delivery-text">—</span>
+            </div>
+          </div>
+
+          <div class="section-divider"></div>
+
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="add-customer">Müşteri adı</label>
+              <input type="text" id="add-customer" required placeholder="Ad Soyad">
+            </div>
+            <div class="form-group">
+              <label for="add-phone">Telefon</label>
+              <input type="tel" id="add-phone" placeholder="05XX XXX XX XX">
+            </div>
+          </div>
+
+          <div class="section-divider"></div>
+
+          <label class="check-row">
+            <input type="checkbox" id="add-has-damage" onchange="toggleDamageInputs()">
+            <span>Giriş hasar kaydı ekle</span>
+          </label>
+
+          <div id="damage-inputs" style="display: none; margin-top: 12px;">
+            <div class="form-grid">
+              <div class="form-group">
+                <label for="add-damage-part">Hasarlı bölge</label>
+                <input type="text" id="add-damage-part" placeholder="Sol ön çamurluk">
+              </div>
+              <div class="form-group">
+                <label for="add-damage-severity">Derece</label>
+                <select id="add-damage-severity">
+                  <option value="Hafif">Hafif</option>
+                  <option value="Orta" selected>Orta</option>
+                  <option value="Ağır">Ağır</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-group" style="margin-top: 10px;">
+              <label for="add-damage-desc">Açıklama</label>
+              <input type="text" id="add-damage-desc" placeholder="Hasar detayı">
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" onclick="closeAddModal()">Vazgeç</button>
+          <button type="submit" class="btn btn-primary">Kaydet</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: ARAÇ DETAYI -->
+  <div class="modal-backdrop" id="detail-modal" onclick="handleBackdropClick(event, closeDetailModal)">
+    <div class="modal-dialog modal-wide">
+      <div class="modal-header">
+        <div class="detail-title-row">
+          <span class="plate-tag plate-tag-lg" id="detail-plate">34 ABC 123</span>
+          <span class="detail-vehicle" id="detail-vehicle-title">Volkswagen Golf</span>
+        </div>
+        <div class="detail-header-actions">
+          <button type="button" class="text-btn text-btn-danger" id="detail-delete-btn" onclick="deleteSelectedVehicle()">Kaydı sil</button>
+          <button type="button" class="modal-close" onclick="closeDetailModal()" aria-label="Kapat">&times;</button>
+        </div>
+      </div>
+
+      <div class="modal-body modal-scroll">
+        <!-- Durum ve Türkçe tarih karşılıkları -->
+        <div class="detail-controls">
+          <div class="form-group">
+            <label for="detail-status-select">Durum</label>
+            <select id="detail-status-select" onchange="handleDetailStatusChange()">
+              <option value="Bakimda">Atölyede</option>
+              <option value="Agir Hasarli">Ağır hasarlı</option>
+              <option value="Musait">Teslime hazır</option>
+              <option value="Teslim Edildi" disabled hidden>Teslim edildi</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="detail-intake-date">Giriş tarihi</label>
+            <input type="date" lang="tr" id="detail-intake-date" onchange="handleDetailDateChange()">
+            <span class="date-tr-hint num" id="detail-intake-text">—</span>
+          </div>
+          <div class="form-group">
+            <label for="detail-delivery-date">Teslim tarihi</label>
+            <input type="date" lang="tr" id="detail-delivery-date" onchange="handleDetailDateChange()">
+            <span class="date-tr-hint num" id="detail-delivery-text">—</span>
+          </div>
+          <div class="form-group">
+            <label>Atölye süresi</label>
+            <div class="detail-static-val" id="detail-days-label">—</div>
+          </div>
+        </div>
+
+        <!-- Teknik bilgiler -->
+        <div class="specs-row">
+          <div class="spec-cell">
+            <span class="spec-label">Müşteri</span>
+            <span class="spec-val" id="spec-customer">—</span>
+          </div>
+          <div class="spec-cell">
+            <span class="spec-label">Telefon</span>
+            <span class="spec-val num" id="spec-phone">—</span>
+          </div>
+          <div class="spec-cell">
+            <span class="spec-label">Model yılı</span>
+            <span class="spec-val num" id="spec-year">—</span>
+          </div>
+          <div class="spec-cell">
+            <span class="spec-label">Kilometre</span>
+            <span class="spec-val num" id="spec-km">—</span>
+          </div>
+          <div class="spec-cell">
+            <span class="spec-label">Yakıt / Şanzıman</span>
+            <span class="spec-val" id="spec-fuel">—</span>
+          </div>
+          <div class="spec-cell spec-cell-vin" onclick="copyVinToClipboard()" title="Kopyalamak için tıklayın">
+            <span class="spec-label">Şasi no</span>
+            <span class="spec-val num" id="spec-vin">—</span>
+          </div>
+        </div>
+
+        <!-- Takip numarası ve SMS kayıtları -->
+        <div class="detail-block">
+          <div class="block-header">
+            <div class="tracking-inline">
+              <h3>Müşteri takip kodu</h3>
+              <span class="tracking-code-tag" id="detail-tracking-code">—</span>
+              <button type="button" class="text-btn" onclick="copyTrackingCode()">Kopyala</button>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" id="detail-sms-btn" onclick="sendTrackingSms()">SMS gönder</button>
+          </div>
+          <div id="detail-sms-list" class="record-list"></div>
+        </div>
+
+        <!-- Hasar kayıtları -->
+        <div class="detail-block">
+          <div class="block-header">
+            <h3>Hasar kayıtları</h3>
+            <button type="button" class="text-btn" onclick="toggleAddDamageForm()">Hasar ekle</button>
+          </div>
+
+          <div id="inline-damage-form" class="inline-form" style="display: none;">
+            <div class="form-group">
+              <label for="quick-damage-preset">Hazır şablon</label>
+              <select id="quick-damage-preset" onchange="applyDamagePreset(this.value)">
+                <option value="">Şablon seçin</option>
+                <option value="bumper_scratch">Ön/arka tampon — sürtme ve çizik (lokal boya)</option>
+                <option value="fender_dent">Çamurluk — göçük ve sürtme (PDR)</option>
+                <option value="hood_stone">Motor kaputu — taş vuruğu ve rötuş</option>
+                <option value="door_park">Kapı sacı — otopark sürtmesi</option>
+                <option value="heavy_crash">Ön panel ve şasi — ağır hasar</option>
+                <option value="mechanic_wear">Mekanik aşınma — parça değişimi</option>
+              </select>
+            </div>
+            <div class="form-grid form-grid-3" style="margin-top: 10px;">
+              <input type="text" id="new-dmg-part" placeholder="Hasarlı bölge">
+              <select id="new-dmg-severity">
+                <option value="Hafif">Hafif</option>
+                <option value="Orta">Orta</option>
+                <option value="Ağır">Ağır</option>
+              </select>
+              <input type="text" id="new-dmg-cost" placeholder="Tahmini tutar">
+            </div>
+            <input type="text" id="new-dmg-desc" placeholder="Açıklama" style="margin-top: 10px;">
+            <div class="inline-actions">
+              <button type="button" class="btn btn-secondary btn-sm" onclick="toggleAddDamageForm()">İptal</button>
+              <button type="button" class="btn btn-primary btn-sm" onclick="submitNewDamage()">Kaydet</button>
+            </div>
+          </div>
+
+          <div id="detail-damages-list" class="record-list"></div>
+        </div>
+
+        <!-- Servis ve bakım kayıtları -->
+        <div class="detail-block">
+          <div class="block-header">
+            <h3>Servis ve bakım kayıtları</h3>
+            <button type="button" class="text-btn" onclick="toggleAddServiceForm()">Bakım ekle</button>
+          </div>
+
+          <div id="inline-service-form" class="inline-form" style="display: none;">
+            <div class="form-group">
+              <label for="quick-service-preset">Hazır bakım paketi</label>
+              <select id="quick-service-preset" onchange="applyServicePreset(this.value)">
+                <option value="">Paket seçin</option>
+                <option value="15k">15.000 km periyodik bakım — 4.500 ₺</option>
+                <option value="60k">60.000 km ağır bakım — 14.500 ₺</option>
+                <option value="100k">100.000 km genel revizyon — 18.000 ₺</option>
+                <option value="300k">300.000 km kapsamlı bakım — 28.500 ₺</option>
+                <option value="brake">Fren sistemi ve balata değişimi — 3.800 ₺</option>
+                <option value="ac">Klima bakımı ve gaz dolumu — 2.200 ₺</option>
+                <option value="front">Ön takım ve süspansiyon revizyonu — 8.500 ₺</option>
+                <option value="checkup">Genel ekspertiz ve kontrol — 3.000 ₺</option>
+              </select>
+            </div>
+            <div class="form-grid" style="margin-top: 10px;">
+              <input type="text" id="new-srv-type" placeholder="İşlem adı">
+              <input type="text" id="new-srv-cost" placeholder="Tutar">
+            </div>
+            <textarea id="new-srv-details" rows="2" placeholder="Değişen parçalar ve notlar" style="margin-top: 10px;"></textarea>
+            <div class="inline-actions">
+              <button type="button" class="btn btn-secondary btn-sm" onclick="toggleAddServiceForm()">İptal</button>
+              <button type="button" class="btn btn-primary btn-sm" onclick="submitNewService()">Kaydet</button>
+            </div>
+          </div>
+
+          <div id="detail-services-list" class="record-list"></div>
+        </div>
+
+        <!-- Maliyet özeti -->
+        <div class="cost-summary" id="detail-cost-summary">
+          <div class="cost-row">
+            <span>Hasar Toplamı</span>
+            <span class="num" id="cost-damage-total">0 ₺</span>
+          </div>
+          <div class="cost-row">
+            <span>Bakım Toplamı</span>
+            <span class="num" id="cost-service-total">0 ₺</span>
+          </div>
+          <div class="cost-row cost-row-total">
+            <span>Genel Toplam</span>
+            <span class="num" id="cost-grand-total">0 ₺</span>
+          </div>
+          <div class="cost-note" id="cost-overlap-note" style="display: none;"></div>
+        </div>
+      </div>
+
+      <div class="modal-footer modal-footer-between">
+        <button type="button" class="btn btn-secondary" onclick="printWorkOrder()">İş Emri Yazdır</button>
+        <div class="footer-right-actions">
+          <button type="button" class="btn btn-primary" id="detail-deliver-btn" onclick="confirmDeliverVehicle(selectedVehicleId)" style="display: none;">Teslim et</button>
+          <button type="button" class="btn btn-secondary" onclick="closeDetailModal()">Kapat</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: ONAY VE UYARI -->
+  <div class="modal-backdrop modal-backdrop-top" id="app-dialog-modal" onclick="handleBackdropClick(event, closeAppDialog)">
+    <div class="modal-dialog modal-narrow">
+      <div class="modal-header">
+        <h2 id="app-dialog-title">Bilgi</h2>
+        <button type="button" class="modal-close" onclick="closeAppDialog(false)" aria-label="Kapat">&times;</button>
+      </div>
+      <div class="modal-body" id="app-dialog-body"></div>
+      <div class="modal-footer" id="app-dialog-footer"></div>
+    </div>
+  </div>
+
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <!-- YALNIZCA YAZDIRMA (@media print) İÇİN İŞ EMRİ ÇIKTI ALANI -->
+  <section id="print-work-order" class="print-work-order" aria-hidden="true"></section>
+
+  <script src="/yonetim/app.js"></script>
+</body>
+</html>

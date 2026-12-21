@@ -1,16 +1,167 @@
 const express = require('express');
+const fs = require('fs');
 const path = require('path');
+const crypto = require('node:crypto');
 const { DatabaseSync } = require('node:sqlite');
 
-const app = express();
-const PORT = 3001;
+// Zorunlu güvenlik ortam değişkenlerini kontrol et (kodda sabit şifre tutulmaz)
+const REQUIRED_ENV = ['ADMIN_USER', 'ADMIN_PASSWORD', 'SESSION_SECRET'];
+const missingEnv = REQUIRED_ENV.filter(key => !process.env[key] || !String(process.env[key]).trim());
+if (missingEnv.length > 0) {
+  console.error(
+    `[HATA] Eksik ortam değişkenleri: ${missingEnv.join(', ')}\n` +
+    'Sunucuyu başlatmadan önce ADMIN_USER, ADMIN_PASSWORD ve SESSION_SECRET değerlerini tanımlayın.'
+  );
+  process.exit(1);
+}
 
-// Middleware for JSON and static files
+const ADMIN_USER = process.env.ADMIN_USER.trim();
+const SESSION_SECRET = process.env.SESSION_SECRET;
+const PORT = process.env.PORT || 3001;
+const DB_PATH = process.env.DB_PATH || path.join(__dirname, 'garage.db');
+
+// Yönetim şifresini açılışta scrypt ile özetle (zamanlama saldırısına karşı güvenli doğrulama)
+const PASSWORD_SALT = crypto.randomBytes(16);
+const ADMIN_PASSWORD_HASH = crypto.scryptSync(process.env.ADMIN_PASSWORD, PASSWORD_SALT, 64);
+const ADMIN_USER_HASH = crypto.createHash('sha256').update(ADMIN_USER).digest();
+
+// Oturum ve giriş deneme sınırı sabitleri
+const SESSION_COOKIE_NAME = 'tuzen_session';
+const SESSION_IDLE_MS = 30 * 60 * 1000; // 30 dakika işlem yapılmazsa oturum kapanır
+const LOGIN_MAX_FAILS = 5;
+const LOGIN_LOCK_MS = 10 * 60 * 1000;   // 5 hatalı denemeden sonra 10 dakika kilit
+const loginAttempts = new Map();        // ip -> { count, lockedUntil }
+
+// Takip sorgu hız sınırı ve kod üretim sabitleri
+const TRACK_MAX_PER_MIN = 5;
+const TRACK_WINDOW_MS = 60 * 1000;      // Dakikada en fazla 5 takip sorgusu
+const TRACK_EXPIRE_DAYS = 30;           // Tüm araçlar teslimden 30 gün sonra kod geçersiz olur
+const TRACKING_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // 0, O, 1, I, L hariç 31 karakter
+const TRACKING_CODE_LENGTH = 10;
+const trackAttempts = new Map();        // ip -> timestamp[]
+
+const app = express();
+app.set('trust proxy', 1); // Render ters vekil arkasında gerçek IP ve HTTPS algılaması
+
+// Middleware: JSON gövdesi ve yalnızca herkese açık public/ statik dosyaları
+// (admin/ klasörü kesinlikle express.static ile dışa açılmaz)
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 
-// Initialize SQLite database
-const db = new DatabaseSync(path.join(__dirname, 'garage.db'));
+// Veritabanı klasörü yoksa oluştur ve SQLite bağlantısını başlat
+fs.mkdirSync(path.dirname(path.resolve(DB_PATH)), { recursive: true });
+const db = new DatabaseSync(DB_PATH);
+
+// ---------------- GÜVENLİK VE OTURUM YARDIMCILARI ----------------
+
+function getClientIp(req) {
+  return req.ip || req.socket?.remoteAddress || 'unknown';
+}
+
+function parseCookies(req) {
+  const header = req.headers.cookie;
+  const cookies = {};
+  if (!header) return cookies;
+  header.split(';').forEach(part => {
+    const idx = part.indexOf('=');
+    if (idx === -1) return;
+    const key = part.slice(0, idx).trim();
+    const val = part.slice(idx + 1).trim();
+    if (key) cookies[key] = decodeURIComponent(val);
+  });
+  return cookies;
+}
+
+function signSessionToken(username) {
+  const payload = Buffer.from(
+    JSON.stringify({ u: username, exp: Date.now() + SESSION_IDLE_MS }),
+    'utf8'
+  ).toString('base64url');
+  const sig = crypto
+    .createHmac('sha256', SESSION_SECRET)
+    .update(payload)
+    .digest('base64url');
+  return `${payload}.${sig}`;
+}
+
+function verifySessionToken(token) {
+  if (!token || typeof token !== 'string') return null;
+  const dotIdx = token.indexOf('.');
+  if (dotIdx === -1) return null;
+
+  const payload = token.slice(0, dotIdx);
+  const sig = token.slice(dotIdx + 1);
+  if (!payload || !sig) return null;
+
+  const expectedSig = crypto
+    .createHmac('sha256', SESSION_SECRET)
+    .update(payload)
+    .digest('base64url');
+
+  const sigBuf = Buffer.from(sig, 'utf8');
+  const expectedBuf = Buffer.from(expectedSig, 'utf8');
+  if (sigBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(sigBuf, expectedBuf)) {
+    return null;
+  }
+
+  try {
+    const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    if (!data || typeof data.u !== 'string' || typeof data.exp !== 'number') return null;
+    if (Date.now() > data.exp) return null;
+    return data;
+  } catch {
+    return null;
+  }
+}
+
+function isSecureCookie(req) {
+  return process.env.NODE_ENV === 'production' || Boolean(req.secure);
+}
+
+function setSessionCookie(res, req, username) {
+  const token = signSessionToken(username);
+  const parts = [
+    `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}`,
+    'Path=/',
+    'HttpOnly',
+    'SameSite=Lax',
+    `Max-Age=${Math.floor(SESSION_IDLE_MS / 1000)}`
+  ];
+  if (isSecureCookie(req)) parts.push('Secure');
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
+
+function clearSessionCookie(res, req) {
+  const parts = [
+    `${SESSION_COOKIE_NAME}=`,
+    'Path=/',
+    'HttpOnly',
+    'SameSite=Lax',
+    'Max-Age=0'
+  ];
+  if (isSecureCookie(req)) parts.push('Secure');
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
+
+function getValidSession(req) {
+  const cookies = parseCookies(req);
+  return verifySessionToken(cookies[SESSION_COOKIE_NAME]);
+}
+
+function verifyAdminCredentials(username, password) {
+  if (typeof username !== 'string' || typeof password !== 'string') return false;
+  const userHash = crypto.createHash('sha256').update(username.trim()).digest();
+  const passHash = crypto.scryptSync(password, PASSWORD_SALT, 64);
+  const userMatch = crypto.timingSafeEqual(userHash, ADMIN_USER_HASH);
+  const passMatch = crypto.timingSafeEqual(passHash, ADMIN_PASSWORD_HASH);
+  return userMatch && passMatch;
+}
+
+function setAdminNoIndexHeaders(req, res, next) {
+  res.setHeader('X-Robots-Tag', 'noindex');
+  res.setHeader('Cache-Control', 'no-store');
+  next();
+}
 
 // Helpers for ISO dates & currency normalization
 function toIsoDate(dateObj) {
@@ -37,6 +188,141 @@ function normalizeMoney(raw) {
   const num = Number(digitsOnly);
   if (!Number.isFinite(num) || num <= 0) return '';
   return `${num.toLocaleString('tr-TR')} ₺`;
+}
+
+function parseMoneyNumber(raw) {
+  if (raw === null || raw === undefined) return 0;
+  const text = String(raw).trim();
+  if (!text) return 0;
+  const cleaned = text.replace(/₺/g, '').replace(/\s+/g, '').trim();
+  if (!/^\d[\d.,]*$/.test(cleaned)) return 0;
+  const num = Number(cleaned.replace(/[.,]/g, ''));
+  return Number.isFinite(num) && num > 0 ? num : 0;
+}
+
+function formatMoneyTr(num) {
+  return `${Math.max(0, Math.round(num || 0)).toLocaleString('tr-TR')} ₺`;
+}
+
+// Paneldeki calculateVehicleCosts mantığıyla birebir aynı (çift sayım korumalı)
+function calculateVehicleCosts(damages = [], services = []) {
+  const dmgAmounts = damages.map(d => parseMoneyNumber(d.cost_estimate)).filter(n => n > 0);
+  const srvAmounts = services.map(s => parseMoneyNumber(s.cost)).filter(n => n > 0);
+
+  const damageTotal = dmgAmounts.reduce((sum, n) => sum + n, 0);
+  const serviceTotal = srvAmounts.reduce((sum, n) => sum + n, 0);
+
+  const remainingServices = [...srvAmounts];
+  let unmatchedDamageTotal = 0;
+
+  dmgAmounts.forEach(amt => {
+    const matchIdx = remainingServices.indexOf(amt);
+    if (matchIdx !== -1) {
+      remainingServices.splice(matchIdx, 1);
+    } else {
+      unmatchedDamageTotal += amt;
+    }
+  });
+
+  return {
+    damageTotal,
+    serviceTotal,
+    grandTotal: serviceTotal + unmatchedDamageTotal
+  };
+}
+
+// Telefon numarasını normalize eder (boşluk, tire, +90 ve baştaki 0 farklarını yok sayar)
+function normalizePhone(raw) {
+  if (!raw) return '';
+  let digits = String(raw).replace(/\D/g, '');
+  if (digits.startsWith('0090') && digits.length >= 14) {
+    digits = digits.slice(4);
+  } else if (digits.startsWith('90') && digits.length === 12) {
+    digits = digits.slice(2);
+  }
+  if (digits.startsWith('0') && digits.length === 11) {
+    digits = digits.slice(1);
+  }
+  return digits;
+}
+
+// crypto.randomBytes ile tahmin edilemez 10 karakterli takip kodu üretir
+function generateUniqueTrackingCode() {
+  const checkStmt = db.prepare('SELECT 1 FROM tracking_codes WHERE code = ?');
+  const maxByte = Math.floor(256 / TRACKING_ALPHABET.length) * TRACKING_ALPHABET.length; // 248 (sapmasız dağılım)
+
+  for (let attempt = 0; attempt < 20; attempt++) {
+    let code = '';
+    while (code.length < TRACKING_CODE_LENGTH) {
+      const buf = crypto.randomBytes(16);
+      for (let i = 0; i < buf.length && code.length < TRACKING_CODE_LENGTH; i++) {
+        if (buf[i] < maxByte) {
+          code += TRACKING_ALPHABET[buf[i] % TRACKING_ALPHABET.length];
+        }
+      }
+    }
+    if (!checkStmt.get(code)) return code;
+  }
+  throw new Error('Benzersiz takip kodu üretilemedi.');
+}
+
+// Telefon için takip kodu varsa onu döndürür, yoksa yeni oluşturur
+function ensureTrackingCode(rawPhone, customerName) {
+  const normPhone = normalizePhone(rawPhone);
+  if (!normPhone) return null;
+
+  const existing = db.prepare('SELECT code FROM tracking_codes WHERE phone = ?').get(normPhone);
+  if (existing) return existing.code;
+
+  const code = generateUniqueTrackingCode();
+  const createdAt = new Date().toISOString();
+  db.prepare(
+    'INSERT INTO tracking_codes (phone, customer, code, created_at) VALUES (?, ?, ?, ?)'
+  ).run(normPhone, (customerName || 'Müşteri').trim(), code, createdAt);
+  return code;
+}
+
+function maskCustomerName(fullName) {
+  const parts = String(fullName || '').trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'Sayın Müşterimiz';
+  if (parts.length === 1) return `Sayın ${parts[0]}`;
+  const first = parts[0];
+  const lastInitial = parts[parts.length - 1].charAt(0).toLocaleUpperCase('tr-TR');
+  return `Sayın ${first} ${lastInitial}.`;
+}
+
+function mapCustomerStatus(status) {
+  if (status === 'Agir Hasarli') return 'Ağır hasarlı inceleme';
+  if (status === 'Musait') return 'Teslime hazır';
+  if (status === 'Teslim Edildi') return 'Teslim edildi';
+  return 'Atölyede';
+}
+
+function diffIsoDays(fromIso, toIso) {
+  const m1 = String(fromIso || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const m2 = String(toIso || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m1 || !m2) return null;
+  const t1 = Date.UTC(Number(m1[1]), Number(m1[2]) - 1, Number(m1[3]));
+  const t2 = Date.UTC(Number(m2[1]), Number(m2[2]) - 1, Number(m2[3]));
+  return Math.round((t2 - t1) / (24 * 60 * 60 * 1000));
+}
+
+// Müşteri sorgu yanıtında servis açıklamasından kişisel verileri (tam ad, telefon, şasi) arındırır
+function sanitizeServiceDetailsForCustomer(service, vehicle) {
+  if ((service.type || '').trim().toLowerCase() === 'araç teslimi') {
+    return 'Araç teslim edildi.';
+  }
+  let text = String(service.details || '');
+  if (vehicle.customer) {
+    text = text.split(vehicle.customer).join('müşteri');
+  }
+  if (vehicle.phone) {
+    text = text.split(vehicle.phone).join('');
+  }
+  if (vehicle.vin) {
+    text = text.split(vehicle.vin).join('');
+  }
+  return text.trim();
 }
 
 // Diversified realistic workshop job templates
@@ -167,6 +453,23 @@ db.exec(`
     technician TEXT,
     FOREIGN KEY(vehicle_id) REFERENCES vehicles(id) ON DELETE CASCADE
   );
+
+  CREATE TABLE IF NOT EXISTS tracking_codes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    phone TEXT UNIQUE NOT NULL,
+    customer TEXT NOT NULL,
+    code TEXT UNIQUE NOT NULL,
+    created_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS sms_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    vehicle_id INTEGER NOT NULL,
+    phone TEXT NOT NULL,
+    message TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    FOREIGN KEY(vehicle_id) REFERENCES vehicles(id) ON DELETE CASCADE
+  );
 `);
 
 // Schema migration: ensure intake_date and delivery_date exist
@@ -279,19 +582,229 @@ if (vehicleCount === 0) {
   });
 }
 
-// ---------------- REST API ROUTES ----------------
+// Açılışta mevcut tüm araçlar için eksik takip kodlarını otomatik tamamla
+const allVehiclesForTracking = db.prepare('SELECT customer, phone FROM vehicles ORDER BY id ASC').all();
+allVehiclesForTracking.forEach(v => ensureTrackingCode(v.phone, v.customer));
 
-// Tüm araçları ilişkili hasar ve servis kayıtlarıyla birlikte döndürür
-app.get('/api/vehicles', (req, res) => {
+// ---------------- HERKESE AÇIK ARAÇ TAKİP SORGULAMA (POST /api/track) ----------------
+app.post('/api/track', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+
+  const ip = getClientIp(req);
+  const now = Date.now();
+  const recent = (trackAttempts.get(ip) || []).filter(ts => now - ts < TRACK_WINDOW_MS);
+  if (recent.length >= TRACK_MAX_PER_MIN) {
+    trackAttempts.set(ip, recent);
+    return res.status(429).json({
+      error: 'Çok fazla sorgulama yaptınız. Lütfen bir dakika sonra tekrar deneyin.'
+    });
+  }
+  recent.push(now);
+  trackAttempts.set(ip, recent);
+
+  const NOT_FOUND_MSG = 'Takip numarası bulunamadı.';
+  const normalizedCode = String(req.body?.code || '').trim().toUpperCase();
+  if (!normalizedCode) {
+    return res.status(404).json({ error: NOT_FOUND_MSG });
+  }
+
+  try {
+    const trackingRow = db.prepare(
+      'SELECT phone, customer, code FROM tracking_codes WHERE code = ?'
+    ).get(normalizedCode);
+
+    if (!trackingRow) {
+      return res.status(404).json({ error: NOT_FOUND_MSG });
+    }
+
+    const allVehicles = db.prepare('SELECT * FROM vehicles ORDER BY id DESC').all();
+    const matchedVehicles = allVehicles.filter(v => normalizePhone(v.phone) === trackingRow.phone);
+    if (matchedVehicles.length === 0) {
+      return res.status(404).json({ error: NOT_FOUND_MSG });
+    }
+
+    const vehicleIds = matchedVehicles.map(v => v.id);
+    const placeholders = vehicleIds.map(() => '?').join(', ');
+    const matchedDamages = db.prepare(
+      `SELECT * FROM damages WHERE vehicle_id IN (${placeholders}) ORDER BY id DESC`
+    ).all(...vehicleIds);
+    const matchedServices = db.prepare(
+      `SELECT * FROM services WHERE vehicle_id IN (${placeholders}) ORDER BY date DESC, id DESC`
+    ).all(...vehicleIds);
+
+    // Tüm araçlar teslim edildiyse ve son teslimden 30 günden fazla geçtiyse kod geçersiz sayılır
+    const allDelivered = matchedVehicles.every(v => v.status === 'Teslim Edildi');
+    if (allDelivered) {
+      const deliveryDates = matchedVehicles
+        .map(v => {
+          const vServices = matchedServices.filter(s => s.vehicle_id === v.id);
+          const deliverSrv = vServices.find(s => (s.type || '').trim().toLowerCase() === 'araç teslimi');
+          return (deliverSrv && deliverSrv.date) || v.delivery_date || v.intake_date || v.created_at;
+        })
+        .filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d || ''));
+
+      if (deliveryDates.length > 0) {
+        deliveryDates.sort();
+        const latestDelivery = deliveryDates[deliveryDates.length - 1];
+        const elapsedDays = diffIsoDays(latestDelivery, toIsoDate(new Date()));
+        if (elapsedDays !== null && elapsedDays > TRACK_EXPIRE_DAYS) {
+          return res.status(404).json({ error: NOT_FOUND_MSG });
+        }
+      }
+    }
+
+    // Yalnızca müşteriye açık alanları seçerek döndür (telefon, tam ad, VIN, teknisyen hiç gönderilmez)
+    const publicVehicles = matchedVehicles.map(v => {
+      const vDamages = matchedDamages.filter(d => d.vehicle_id === v.id);
+      const vServices = matchedServices.filter(s => s.vehicle_id === v.id);
+      const costs = calculateVehicleCosts(vDamages, vServices);
+
+      return {
+        plate: v.plate,
+        brand: v.brand,
+        model: v.model,
+        year: v.year,
+        status: mapCustomerStatus(v.status),
+        intake_date: v.intake_date || v.created_at || null,
+        delivery_date: v.delivery_date || null,
+        services: vServices.map(s => ({
+          type: s.type,
+          status: s.status,
+          date: s.date,
+          details: sanitizeServiceDetailsForCustomer(s, v)
+        })),
+        damages: vDamages.map(d => ({
+          part: d.part,
+          severity: d.severity,
+          status: d.status
+        })),
+        damage_total: formatMoneyTr(costs.damageTotal),
+        service_total: formatMoneyTr(costs.serviceTotal),
+        grand_total: formatMoneyTr(costs.grandTotal)
+      };
+    });
+
+    return res.json({
+      customer: maskCustomerName(trackingRow.customer || matchedVehicles[0].customer),
+      vehicles: publicVehicles
+    });
+  } catch (error) {
+    return res.status(500).json({ error: 'Sorgulama sırasında bir hata oluştu.' });
+  }
+});
+
+// ---------------- YÖNETİM PANELİ SAYFALARI (/yonetim) ----------------
+const adminPageRouter = express.Router();
+adminPageRouter.use(setAdminNoIndexHeaders);
+
+// Giriş sayfası (oturum zaten açıksa doğrudan panele yönlendir)
+adminPageRouter.get('/giris', (req, res) => {
+  const session = getValidSession(req);
+  if (session) {
+    setSessionCookie(res, req, session.u);
+    return res.redirect('/yonetim');
+  }
+  return res.sendFile(path.join(__dirname, 'admin', 'login.html'));
+});
+
+// /yonetim altındaki diğer tüm yollar için oturum zorunludur
+adminPageRouter.use((req, res, next) => {
+  const session = getValidSession(req);
+  if (!session) {
+    return res.redirect('/yonetim/giris');
+  }
+  setSessionCookie(res, req, session.u);
+  return next();
+});
+
+adminPageRouter.get('/', (req, res) => {
+  res.sendFile(path.join(__dirname, 'admin', 'index.html'));
+});
+
+adminPageRouter.get('/style.css', (req, res) => {
+  res.sendFile(path.join(__dirname, 'admin', 'style.css'));
+});
+
+adminPageRouter.get('/app.js', (req, res) => {
+  res.sendFile(path.join(__dirname, 'admin', 'app.js'));
+});
+
+adminPageRouter.use((req, res) => {
+  res.redirect('/yonetim');
+});
+
+app.use('/yonetim', adminPageRouter);
+
+// ---------------- YÖNETİM API UÇ NOKTALARI (/api/admin) ----------------
+const adminApiRouter = express.Router();
+adminApiRouter.use(setAdminNoIndexHeaders);
+
+// Giriş işlemi (IP başına 5 hatalı denemeden sonra 10 dakika kilit)
+adminApiRouter.post('/login', (req, res) => {
+  const ip = getClientIp(req);
+  const now = Date.now();
+  const record = loginAttempts.get(ip);
+
+  if (record && record.lockedUntil > now) {
+    return res.status(429).json({
+      error: 'Çok fazla başarısız giriş denemesi. Lütfen 10 dakika sonra tekrar deneyin.'
+    });
+  }
+  if (record && record.lockedUntil && record.lockedUntil <= now) {
+    loginAttempts.delete(ip);
+  }
+
+  const { username, password } = req.body || {};
+  if (!verifyAdminCredentials(username, password)) {
+    const nextCount = (loginAttempts.get(ip)?.count || 0) + 1;
+    if (nextCount >= LOGIN_MAX_FAILS) {
+      loginAttempts.set(ip, { count: nextCount, lockedUntil: now + LOGIN_LOCK_MS });
+      return res.status(429).json({
+        error: 'Çok fazla başarısız giriş denemesi. Lütfen 10 dakika sonra tekrar deneyin.'
+      });
+    }
+    loginAttempts.set(ip, { count: nextCount, lockedUntil: 0 });
+    return res.status(401).json({ error: 'Kullanıcı adı veya şifre hatalı.' });
+  }
+
+  loginAttempts.delete(ip);
+  setSessionCookie(res, req, ADMIN_USER);
+  return res.json({ success: true });
+});
+
+// Çıkış işlemi (oturum çerezini temizler)
+adminApiRouter.post('/logout', (req, res) => {
+  clearSessionCookie(res, req);
+  res.json({ success: true });
+});
+
+// Bu noktadan sonraki tüm /api/admin/* uç noktaları geçerli oturum gerektirir
+adminApiRouter.use((req, res, next) => {
+  const session = getValidSession(req);
+  if (!session) {
+    return res.status(401).json({ error: 'Oturum gerekli.' });
+  }
+  setSessionCookie(res, req, session.u);
+  return next();
+});
+
+// Tüm araçları ilişkili hasar, servis, takip kodu ve SMS kayıtlarıyla birlikte döndürür
+adminApiRouter.get('/vehicles', (req, res) => {
   try {
     const vehicles = db.prepare('SELECT * FROM vehicles ORDER BY id DESC').all();
     const damages = db.prepare('SELECT * FROM damages ORDER BY id DESC').all();
     const services = db.prepare('SELECT * FROM services ORDER BY date DESC, id DESC').all();
+    const trackingRows = db.prepare('SELECT phone, code FROM tracking_codes').all();
+    const smsRows = db.prepare('SELECT * FROM sms_log ORDER BY id DESC').all();
+
+    const trackingByPhone = new Map(trackingRows.map(r => [r.phone, r.code]));
 
     const result = vehicles.map(v => ({
       ...v,
+      tracking_code: trackingByPhone.get(normalizePhone(v.phone)) || null,
       damages: damages.filter(d => d.vehicle_id === v.id),
-      services: services.filter(s => s.vehicle_id === v.id)
+      services: services.filter(s => s.vehicle_id === v.id),
+      sms_logs: smsRows.filter(m => m.vehicle_id === v.id)
     }));
 
     res.json(result);
@@ -301,7 +814,7 @@ app.get('/api/vehicles', (req, res) => {
 });
 
 // Yeni araç kabulü oluşturur
-app.post('/api/vehicles', (req, res) => {
+adminApiRouter.post('/vehicles', (req, res) => {
   try {
     const {
       plate, brand, model, year, status, customer, phone, vin,
@@ -326,6 +839,7 @@ app.post('/api/vehicles', (req, res) => {
       ? (String(mileage).toLowerCase().includes('km') ? String(mileage).trim() : `${String(mileage).trim()} km`)
       : 'Belirtilmedi';
 
+    const finalPhone = (phone || '').trim() || '0500 000 00 00';
     const result = stmt.run(
       plate.toUpperCase().trim(),
       brand.trim(),
@@ -333,7 +847,7 @@ app.post('/api/vehicles', (req, res) => {
       Number(year) || 2022,
       status || 'Bakimda',
       customer.trim(),
-      (phone || '').trim() || '0500 000 00 00',
+      finalPhone,
       vin ? vin.toUpperCase().trim() : `VIN-${Date.now()}`,
       cleanMileage,
       fuel_type || 'Benzin',
@@ -344,6 +858,7 @@ app.post('/api/vehicles', (req, res) => {
     );
 
     const newVehicleId = result.lastInsertRowid;
+    const trackingCode = ensureTrackingCode(finalPhone, customer.trim());
 
     if (damage_part) {
       db.prepare(`
@@ -366,14 +881,14 @@ app.post('/api/vehicles', (req, res) => {
       'Servis Danışmanı'
     );
 
-    res.status(201).json({ success: true, id: newVehicleId });
+    res.status(201).json({ success: true, id: newVehicleId, tracking_code: trackingCode });
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
 });
 
 // 3b. UPDATE VEHICLE INTAKE / DELIVERY DATES
-app.put('/api/vehicles/:id/dates', (req, res) => {
+adminApiRouter.put('/vehicles/:id/dates', (req, res) => {
   try {
     const vehicleId = Number(req.params.id);
     const { intake_date, delivery_date } = req.body;
@@ -392,7 +907,7 @@ app.put('/api/vehicles/:id/dates', (req, res) => {
 });
 
 // 4. UPDATE VEHICLE STATUS (WITH AUTOMATIC DAMAGE REPAIR LOGIC!)
-app.put('/api/vehicles/:id/status', (req, res) => {
+adminApiRouter.put('/vehicles/:id/status', (req, res) => {
   try {
     const vehicleId = Number(req.params.id);
     const { newStatus } = req.body;
@@ -446,7 +961,7 @@ app.put('/api/vehicles/:id/status', (req, res) => {
 });
 
 // 4b. DELIVER VEHICLE (Teslim et -> Atölyeden çıkar, Servis geçmişine kaydet, kaydı silme)
-app.post('/api/vehicles/:id/deliver', (req, res) => {
+adminApiRouter.post('/vehicles/:id/deliver', (req, res) => {
   try {
     const vehicleId = Number(req.params.id);
     const vehicle = db.prepare('SELECT * FROM vehicles WHERE id = ?').get(vehicleId);
@@ -493,7 +1008,7 @@ app.post('/api/vehicles/:id/deliver', (req, res) => {
 });
 
 // 5. ADD DAMAGE RECORD
-app.post('/api/damages', (req, res) => {
+adminApiRouter.post('/damages', (req, res) => {
   try {
     const { vehicle_id, part, description, severity, cost_estimate } = req.body;
     const todayIso = toIsoDate(new Date());
@@ -512,7 +1027,7 @@ app.post('/api/damages', (req, res) => {
 });
 
 // 6. MANUALLY REPAIR DAMAGE
-app.put('/api/damages/:id/repair', (req, res) => {
+adminApiRouter.put('/damages/:id/repair', (req, res) => {
   try {
     const todayIso = toIsoDate(new Date());
     db.prepare("UPDATE damages SET status = 'Onarıldı', repaired_date = ? WHERE id = ?").run(todayIso, req.params.id);
@@ -523,7 +1038,7 @@ app.put('/api/damages/:id/repair', (req, res) => {
 });
 
 // 7. ADD SERVICE RECORD
-app.post('/api/services', (req, res) => {
+adminApiRouter.post('/services', (req, res) => {
   try {
     const { vehicle_id, type, cost, details, technician, status } = req.body;
     const todayIso = toIsoDate(new Date());
@@ -545,7 +1060,7 @@ app.post('/api/services', (req, res) => {
 });
 
 // 7b. COMPLETE ONGOING SERVICE
-app.put('/api/services/:id/complete', (req, res) => {
+adminApiRouter.put('/services/:id/complete', (req, res) => {
   try {
     const todayIso = toIsoDate(new Date());
     db.prepare(`
@@ -562,9 +1077,46 @@ app.put('/api/services/:id/complete', (req, res) => {
   }
 });
 
-// Araç kaydını ilişkili hasar ve servis kayıtlarıyla birlikte siler
-app.delete('/api/vehicles/:id', (req, res) => {
+// Takip bağlantısı içeren bilgilendirme SMS'ini sms_log tablosuna kaydeder (gerçek SMS atmaz)
+adminApiRouter.post('/vehicles/:id/sms', (req, res) => {
   try {
+    const vehicleId = Number(req.params.id);
+    const vehicle = db.prepare('SELECT * FROM vehicles WHERE id = ?').get(vehicleId);
+    if (!vehicle) return res.status(404).json({ error: 'Araç bulunamadı' });
+
+    const code = ensureTrackingCode(vehicle.phone, vehicle.customer);
+    if (!code) {
+      return res.status(400).json({ error: 'Araç için geçerli telefon numarası bulunamadı.' });
+    }
+
+    const siteBase = (process.env.SITE_URL || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
+    const message = `Tüzen Otomotiv: Aracınızın durumunu takip edebilirsiniz. Takip no: ${code} Adres: ${siteBase}/?takip=${code}`;
+    const createdAt = new Date().toISOString();
+
+    const info = db.prepare(
+      'INSERT INTO sms_log (vehicle_id, phone, message, created_at) VALUES (?, ?, ?, ?)'
+    ).run(vehicleId, vehicle.phone, message, createdAt);
+
+    res.status(201).json({
+      success: true,
+      tracking_code: code,
+      sms: {
+        id: info.lastInsertRowid,
+        vehicle_id: vehicleId,
+        phone: vehicle.phone,
+        message,
+        created_at: createdAt
+      }
+    });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Araç kaydını ilişkili hasar, servis ve SMS kayıtlarıyla birlikte siler
+adminApiRouter.delete('/vehicles/:id', (req, res) => {
+  try {
+    db.prepare('DELETE FROM sms_log WHERE vehicle_id = ?').run(req.params.id);
     db.prepare('DELETE FROM damages WHERE vehicle_id = ?').run(req.params.id);
     db.prepare('DELETE FROM services WHERE vehicle_id = ?').run(req.params.id);
     db.prepare('DELETE FROM vehicles WHERE id = ?').run(req.params.id);
@@ -573,6 +1125,8 @@ app.delete('/api/vehicles/:id', (req, res) => {
     res.status(500).json({ error: error.message });
   }
 });
+
+app.use('/api/admin', adminApiRouter);
 
 // Start Express Server
 app.listen(PORT, () => {

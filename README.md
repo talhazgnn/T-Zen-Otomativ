@@ -1,52 +1,53 @@
-# Tüzen Otomotiv — Oto Servis ve Ekspertiz Yönetim Sistemi
+# Tüzen Otomotiv — Müşteri Bilgilendirme, Araç Takip ve Oto Servis Yönetim Sistemi
 
-Tüzen Otomotiv atölye operasyonları için geliştirilmiş; araç kabul, hasar takibi, periyodik bakım, teslimat ve iş emri yazdırma süreçlerini tek bir arayüzde yöneten iç operasyon web uygulaması.
+Tüzen Otomotiv atölye operasyonları için geliştirilmiş; herkese açık müşteri bilgilendirme sitesi, takip numarası ile araç durumu sorgulama ekranı ve oturum korumalı iç yönetim panelini (`/yonetim`) tek bir Node.js sunucusunda birleştiren web uygulaması.
 
-Uygulama, harici frontend kütüphanesi veya derleme aracı gerektirmeden Node.js dahili SQLite modülü (`node:sqlite`), Express ve saf HTML/CSS/JavaScript ile çalışacak şekilde tasarlanmıştır.
+Uygulama, harici frontend çerçevesi, derleme aracı veya ek kimlik doğrulama kütüphanesi gerektirmeden Node.js dahili `node:sqlite` ve `node:crypto` modülleri, Express 4 ve saf HTML/CSS/JavaScript ile çalışır.
 
 ---
 
 ## Sistem Mimarisi
 
-İstemci tarafı tek sayfa (SPA) mantığında üç görünüm (`Atölye`, `Müşteriler`, `Servis geçmişi`) ve iki işlem penceresi (`Araç kabulü`, `Araç detayı`) üzerinden çalışır. Tüm veri mutasyonları Express REST API katmanından geçer ve yerel `garage.db` SQLite veritabanına eşzamanlı olarak yazılır.
+Sistem, erişim düzeyine göre kesin biçimde ayrılmış iki yüzeyden oluşur:
+
+1. **Herkese Açık Yüzey (`public/` + `POST /api/track`):** Müşteri bilgilendirme sitesi ve 10 karakterli takip numarası ile araç durumu sorgulama arayüzü. Yönetim paneline giden hiçbir bağlantı veya ipucu içermez.
+2. **Korumalı Yönetim Yüzeyi (`admin/` + `/yonetim` + `/api/admin/*`):** `admin/` klasörü `express.static` ile dışa açılmaz; yalnızca geçerli imzalı oturum çerezine sahip isteklerde sunulur.
 
 ```mermaid
 flowchart LR
-    subgraph Client["İstemci Katmanı (public/)"]
-        UI["HTML / CSS Arayüzü"]
-        JS["Vanilla JS Durum ve Tablo Motoru"]
-        PR["@media print İş Emri Çıktısı"]
-        UI --- JS
-        JS --> PR
+    subgraph Public["Herkese Açık Yüzey"]
+        PUB_UI["Müşteri Sitesi (public/)"]
+        TRACK_API["POST /api/track (IP Hız Sınırlı)"]
+        PUB_UI <-->|"Takip Kodu Sorgusu"| TRACK_API
     end
 
-    subgraph Server["Uygulama Sunucusu (server.js)"]
-        API["Express 4 REST API"]
-        RULES["İş Kuralları ve Doğrulama"]
-        API --> RULES
+    subgraph Admin["Oturum Korumalı Yönetim Yüzeyi"]
+        LOGIN["GET /yonetim/giris + POST /api/admin/login"]
+        ADM_UI["Yönetim Paneli (admin/ -> /yonetim)"]
+        ADM_API["/api/admin/* (Oturum Zorunlu)"]
+        LOGIN -->|"HMAC-SHA256 Çerez"| ADM_UI
+        ADM_UI <-->|"JSON / HTTP"| ADM_API
     end
 
-    subgraph Storage["Veri Katmanı"]
-        SQL["node:sqlite (DatabaseSync)"]
-        DB[("garage.db")]
-        SQL --- DB
+    subgraph Storage["Veri Katmanı (node:sqlite)"]
+        DB[("SQLite (DB_PATH / garage.db)")]
     end
 
-    JS <-->|"JSON / HTTP (Port 3001)"| API
-    RULES <-->|"Prepared Statements"| SQL
+    TRACK_API -->|"Yalnızca İzinli Alanlar"| DB
+    ADM_API <-->|"Prepared Statements"| DB
 ```
 
 ---
 
-## Teknoloji Yığını ve Mimari Kararlar
+## Teknoloji Yığını
 
 | Katman | Teknoloji | Gerekçe |
 | :--- | :--- | :--- |
-| Çalışma Ortamı | Node.js `>= 22.5.0` | Native `node:sqlite` (`DatabaseSync`) desteği; harici C++ derleme (`node-gyp`) gerektirmez. |
-| Web Sunucusu | Express `^4.21.2` | Statik dosya sunumu ve REST uç noktaları için tek harici bağımlılık. |
-| Veritabanı | SQLite (`garage.db`) | Tek dosyalı, sıfır konfigürasyonlu ilişkisel depolama; atölye ölçeğinde yüksek okuma/yazma hızı. |
-| Arayüz | Saf HTML5, CSS3, ES6+ JS | Derleme adımı (bundler/transpiler) ve çerçeve bağımlılığı olmadan doğrudan bakım yapılabilirlik. |
-| Belge Çıktısı | Tarayıcı `window.print()` + `@media print` | Harici PDF kütüphanesi olmadan doğrudan A4 iş emri yazdırma ve PDF kaydetme. |
+| Çalışma Ortamı | Node.js `>= 22.5.0` | Dahili `node:sqlite` (`DatabaseSync`) ve `node:crypto` (`scryptSync`, `createHmac`, `randomBytes`, `timingSafeEqual`). |
+| Sunucu | Express `^4.21.2` | Tek harici bağımlılık; yönlendirme, JSON işleme ve statik dosya sunumu. |
+| Veritabanı | SQLite (`DB_PATH` veya `garage.db`) | Sıfır kurulumlu ilişkisel depolama; boş veritabanında 34 örnek araç ve takip kodu otomatik oluşturulur. |
+| Arayüz | Saf HTML5, CSS3, ES6+ JS | Derleme adımı olmadan doğrudan bakım; masaüstü, tablet ve `360px` mobil ekranlara duyarlı tasarım. |
+| Belge Çıktısı | `window.print()` + `@media print` | Harici PDF kütüphanesi olmadan doğrudan A4 iş emri yazdırma. |
 
 ---
 
@@ -54,28 +55,53 @@ flowchart LR
 
 ```text
 .
-├── server.js          # Express sunucusu, SQLite şema/seed yönetimi ve REST API uç noktaları
-├── garage.db          # SQLite veritabanı dosyası (ilk çalıştırmada otomatik oluşturulur)
-├── package.json       # Bağımlılıklar ve başlatma betiği
-├── .gitignore         # Node.js ve SQLite geçici dosya kuralları
-├── README.md          # Teknik dokümantasyon
-└── public/
-    ├── index.html     # Uygulama iskeleti, görünümler, modallar ve yazdırma kapsayıcısı
-    ├── style.css      # Tasarım sistemi, tablo düzeni, duyarlı kurallar ve @media print stilleri
-    ├── app.js         # Veri yükleme, filtreleme, sıralama, sayfalama, maliyet hesabı ve iş emri üretimi
-    └── logo.png       # Üst menü kurumsal logosu
+├── server.js                  # Express sunucusu, güvenlik/oturum, SQLite şema/seed ve REST API
+├── package.json               # Bağımlılık (express) ve başlatma betiği
+├── package-lock.json          # Kilitli bağımlılık ağacı
+├── .gitignore                 # node_modules, .env ve garage.db hariç tutma kuralları
+├── README.md                  # Teknik dokümantasyon
+├── admin/                     # express.static ile SERVİS EDİLMEZ; sadece oturumlu /yonetim altından sunulur
+│   ├── login.html             # Sade yönetim giriş ekranı (/yonetim/giris)
+│   ├── index.html             # Yönetim paneli (Atölye, Müşteriler, Servis geçmişi, Modallar, İş Emri)
+│   ├── style.css              # Panel tasarım sistemi, tablet/mobil kart düzeni ve @media print kuralları
+│   └── app.js                 # Panel istemcisi (/api/admin/* çağrıları, sıralama, sayfalama, SMS)
+└── public/                    # Herkese açık statik müşteri sitesi
+    ├── index.html             # Kurumsal müşteri sitesi ve araç takip sorgulama bölümü
+    ├── site.css               # Mobil öncelikli müşteri sitesi stilleri ve açılış ekranı
+    ├── site.js                # Araç sorgulama istemcisi (?takip= otomatik sorgu, kaydırma geçişleri)
+    ├── logo.png               # Ortak kurumsal logo
+    └── images/
+        ├── workshop-bay.jpg           # Atölye giriş bölümü fotoğrafı
+        └── workshop-inspection.jpg    # Süreç bölümü ekspertiz/bakım fotoğrafı
 ```
+
+---
+
+## Ortam Değişkenleri
+
+Sunucu, güvenlik gereği kod içinde sabit kullanıcı adı, şifre veya imzalama anahtarı tutmaz. Zorunlu değişkenlerden biri eksikse sunucu açık bir hata yazarak başlangıcı durdurur.
+
+| Değişken | Zorunlu | Varsayılan | Açıklama |
+| :--- | :--- | :--- | :--- |
+| `ADMIN_USER` | Evet | — | Yönetim paneli giriş kullanıcı adı |
+| `ADMIN_PASSWORD` | Evet | — | Yönetim paneli giriş şifresi (açılışta `scrypt` ile özetlenir) |
+| `SESSION_SECRET` | Evet | — | Oturum çerezini imzalamak için kullanılan gizli HMAC anahtarı (en az 32 karakter önerilir) |
+| `PORT` | Hayır | `3001` | HTTP dinleme portu (Render otomatik atar) |
+| `DB_PATH` | Hayır | `./garage.db` | SQLite veritabanı dosya yolu (Render Persistent Disk için örn. `/var/data/garage.db`) |
+| `SITE_URL` | Hayır | İstek adresi | SMS mesajındaki sorgu bağlantısı için özel alan adı sabitleme (boş bırakılırsa isteğin `protocol` ve `host` bilgisi kullanılır) |
 
 ---
 
 ## Veritabanı Şeması
 
-Veritabanı `vehicles`, `damages` ve `services` olmak üzere üç ilişkisel tablodan oluşur. Tüm tarih alanları ISO 8601 (`YYYY-MM-DD`) biçiminde, tutar alanları ise Türkçe binlik ayraçlı metin (`8.500 ₺`) biçiminde normalize edilerek saklanır.
+Veritabanı `vehicles`, `damages`, `services`, `tracking_codes` ve `sms_log` olmak üzere beş ilişkisel tablodan oluşur. Tarihler ISO 8601 (`YYYY-MM-DD`), tutarlar Türkçe binlik ayraçlı metin (`8.500 ₺`), takip telefonları ise boşluk, tire, `+90` ve baştaki `0` farklarından arındırılmış 10 haneli biçimde saklanır.
 
 ```mermaid
 erDiagram
     vehicles ||--o{ damages : "vehicle_id (ON DELETE CASCADE)"
     vehicles ||--o{ services : "vehicle_id (ON DELETE CASCADE)"
+    vehicles ||--o{ sms_log : "vehicle_id (ON DELETE CASCADE)"
+    tracking_codes ||--o{ vehicles : "normalizePhone(phone)"
 
     vehicles {
         INTEGER id PK
@@ -117,22 +143,45 @@ erDiagram
         TEXT details
         TEXT technician
     }
+
+    tracking_codes {
+        INTEGER id PK
+        TEXT phone UK
+        TEXT customer
+        TEXT code UK
+        TEXT created_at
+    }
+
+    sms_log {
+        INTEGER id PK
+        INTEGER vehicle_id FK
+        TEXT phone
+        TEXT message
+        TEXT created_at
+    }
 ```
 
-### Durum ve Alan Değerleri
+---
 
-| Tablo | Alan | Geçerli Değerler | Arayüz Karşılığı |
-| :--- | :--- | :--- | :--- |
-| `vehicles` | `status` | `Bakimda`, `Agir Hasarli`, `Musait`, `Teslim Edildi` | Atölyede, Ağır hasarlı, Teslime hazır, Teslim edildi |
-| `damages` | `severity` | `Hafif`, `Orta`, `Ağır` | Hafif, Orta, Ağır |
-| `damages` | `status` | `Aktif`, `Onarıldı` | Aktif, Onarıldı |
-| `services` | `status` | `Devam Ediyor`, `Tamamlandı` | Devam Ediyor, Tamamlandı |
+## Güvenlik Kararları
+
+1. **Dosya ve Yol İzolasyonu:** `admin/` klasörü `express.static` ile dışa açılmaz (`/admin/app.js` isteği `404` döner). `/yonetim` altındaki tüm yetkisiz istekler `/yonetim/giris` sayfasına yönlendirilir.
+2. **Arama Motoru ve Önbellek Koruması:** `/yonetim` ve `/api/admin` altındaki tüm yanıtlara `X-Robots-Tag: noindex` ve `Cache-Control: no-store` başlıkları eklenir. Herkese açık müşteri sitesinde panele giden hiçbir bağlantı veya ipucu yer almaz.
+3. **Şifre ve Oturum Yönetimi:**
+   - Giriş şifresi `node:crypto` `scryptSync` ve zamanlama saldırılarına karşı `timingSafeEqual` ile doğrulanır.
+   - Oturum çerezi (`tuzen_session`) HMAC-SHA256 ile imzalanır; `HttpOnly`, `SameSite=Lax` ve üretim/HTTPS ortamında `Secure` bayrakları taşır.
+   - Oturum 30 dakika işlem yapılmazsa otomatik kapanır; yetkili her istekte süre 30 dakika ileri alınır.
+4. **Kaba Kuvvet ve Sorgu Sınırları:**
+   - `POST /api/admin/login`: Aynı IP'den 5 hatalı girişten sonra 10 dakika kilit (`429`); hatalı denemelerde her zaman genel `"Kullanıcı adı veya şifre hatalı."` mesajı döner.
+   - `POST /api/track`: Aynı IP'den dakikada 5 sorgudan fazlasına `429` döner. Render ters vekili arkasında doğru istemci IP'sini okumak için `app.set('trust proxy', 1)` aktiftir.
+5. **Takip Kodu ve Kişisel Veri Koruması:**
+   - Takip kodları `crypto.randomBytes` kullanılarak `0, O, 1, I, L` karakterleri hariç 31 karakterlik alfabeden 10 haneli, tahmin edilemez biçimde üretilir.
+   - `POST /api/track` yanıtında telefon numarası, müşteri tam adı (yalnızca `"Sayın Ahmet Y."` biçiminde maskelenir), şasi numarası (VIN), teknisyen adları ve iç notlar sunucudan hiç gönderilmez.
+   - Bir müşteriye ait tüm araçlar `Teslim Edildi` durumundaysa ve son teslimin üzerinden 30 günden fazla geçtiyse takip kodu geçersiz sayılır ve standart `"Takip numarası bulunamadı."` mesajı döner.
 
 ---
 
 ## Araç Yaşam Döngüsü ve İş Kuralları
-
-Bir aracın atölyeye kabulünden müşteriye teslimine kadar geçen durum geçişleri sunucu ve istemci tarafında ortak kurallarla korunur.
 
 ```mermaid
 stateDiagram-v2
@@ -155,110 +204,90 @@ stateDiagram-v2
     TeslimEdildi --> Bakimda : Yeni hasar veya devam eden bakım kaydı
 ```
 
-### Temel İş Kuralları
+- **Devam Eden Bakım Koruması:** Tamamlanmamış servisi bulunan araç `Musait` veya `Teslim Edildi` durumuna geçirilemez (`HTTP 400`).
+- **Otomatik Hasar Kapatma:** Araç `Musait` durumuna alındığında aktif hasarlar otomatik `Onarıldı` olarak kapatılır ve teslim öncesi kontrol servis kaydı eklenir.
+- **Kayıt Silmeden Teslimat:** Teslim edilen araçlar silinmez; `Teslim Edildi` statüsüyle `Servis geçmişi` sekmesine taşınır.
+- **Çift Sayım Korumalı Maliyet Hesabı:** Hem panelde hem `POST /api/track` yanıtında `calculateVehicleCosts` fonksiyonu aynı tutardaki hasar tahmini ile bakım faturasını eşleştirerek genel toplamda çift sayımı önler.
 
-1. **Devam Eden Bakım Koruması:** Bir aracın `services` tablosunda `status != 'Tamamlandı'` olan herhangi bir kaydı varsa sunucu `Musait` veya `Teslim Edildi` durumlarına geçişi `HTTP 400` ile reddeder.
-2. **Otomatik Hasar Kapatma:** Araç `Musait` durumuna geçirildiğinde, varsa `Aktif` durumundaki tüm hasar kayıtları `Onarıldı` olarak işaretlenir, `repaired_date` bugünün tarihine ayarlanır ve `services` tablosuna `"Hasar onarımı ve teslim öncesi kontrol"` kaydı düşülür.
-3. **Kayıt Silmeden Teslimat:** Teslim işlemi araç, müşteri veya işlem geçmişini veritabanından silmez; aracı `Teslim Edildi` durumuna taşır, teslim tarihini kaydeder ve `Servis geçmişi` sekmesinde listelenmesini sağlar.
-4. **Çift Sayım Korumalı Maliyet Hesabı:** Detay ekranı ve iş emri çıktısındaki `Hasar Toplamı`, `Bakım Toplamı` ve `Genel Toplam` hesaplaması `calculateVehicleCosts()` ile yapılır. Hasar kalemindeki tahmini tutar, servis kayıtlarındaki bir fatura tutarıyla bire bir eşleşiyorsa aynı işin iki kez toplanmaması için `Genel Toplam` hesabında mükerrer tutar düşülür ve kullanıcıya dipnot gösterilir.
-
-### Teslimat Akışı
+### Müşteri Takip Sorgu Akışı
 
 ```mermaid
 sequenceDiagram
-    actor Advisor as Servis Yetkilisi
-    participant UI as Web Arayüzü (app.js)
-    participant API as Express API (server.js)
+    actor Customer as Müşteri
+    participant Site as Müşteri Sitesi (public/)
+    participant API as POST /api/track (server.js)
     participant DB as SQLite (garage.db)
 
-    Advisor->>UI: "Teslim et" butonuna tıklar
-    UI->>Advisor: Plaka ve müşteri adıyla sayfa içi onay penceresi açar
-    Advisor->>UI: Teslimatı onaylar
-    UI->>API: POST /api/vehicles/:id/deliver
-    API->>DB: Araç durumu ("Musait") ve devam eden servis kontrolü
-    alt Devam eden servis var veya durum uygun değil
-        API-->>UI: HTTP 400 + hata açıklaması
-        UI-->>Advisor: Hata bildirimi gösterilir
-    else Koşullar sağlanıyor
-        API->>DB: Açık hasarları "Onarıldı" yap
-        API->>DB: Araç durumunu "Teslim Edildi", delivery_date = bugün yap
-        API->>DB: services tablosuna "Araç teslimi" kaydı ekle
-        API-->>UI: HTTP 200 { success: true, delivered_date }
-        UI->>API: GET /api/vehicles
-        API-->>UI: Güncel araç listesi
-        UI-->>Advisor: Özet sayaçları, Atölye ve Servis geçmişi anında güncellenir
+    Customer->>Site: SMS bağlantısını (?takip=KOD) açar veya kodu girer
+    Site->>API: POST /api/track { code }
+    API->>API: IP hız sınırı kontrolü (5 istek/dk) ve kod normalizasyonu
+    API->>DB: tracking_codes + ilişkili vehicles, damages, services
+    alt Kod geçersiz veya son teslimden 30+ gün geçti
+        API-->>Site: HTTP 404 { error: "Takip numarası bulunamadı." }
+        Site-->>Customer: Tek satır genel uyarı
+    else Geçerli kayıt
+        API->>API: Alan filtreleme (PII çıkarılır) + maskeli ad + maliyet hesabı
+        API-->>Site: HTTP 200 { customer, vehicles }
+        Site-->>Customer: Araç durumu, işlemler, hasarlar ve toplam tutar
     end
 ```
 
 ---
 
-## REST API Referansı
+## API Referansı
 
-Tüm uç noktalar JSON yanıt döndürür. Hata durumlarında `{ "error": "..." }` gövdesi ile `400`, `404` veya `500` HTTP durum kodu döner.
+### Herkese Açık Uç Noktalar
 
-| Metot | Uç Nokta | Açıklama | İstek Gövdesi (Özet) |
-| :--- | :--- | :--- | :--- |
-| `GET` | `/api/vehicles` | Tüm araçları ilişkili `damages` ve `services` dizileriyle birlikte döndürür. | — |
-| `POST` | `/api/vehicles` | Yeni araç kabulü oluşturur; opsiyonel giriş hasarı ve başlangıç servis kaydı ekler. | `plate`, `brand`, `model`, `year`, `status`, `customer`, `phone`, `mileage`, `intake_date`, `delivery_date`, opsiyonel `damage_*` |
-| `PUT` | `/api/vehicles/:id/dates` | Aracın `intake_date` ve `delivery_date` alanlarını günceller. | `intake_date`, `delivery_date` (`YYYY-MM-DD`) |
-| `PUT` | `/api/vehicles/:id/status` | Araç durumunu günceller; `Musait` geçişinde devam eden servis kontrolü ve otomatik hasar kapatma uygular. | `newStatus` |
-| `POST` | `/api/vehicles/:id/deliver` | `Musait` durumundaki aracı teslim eder, veriyi silmeden `Teslim Edildi` statüsüne taşır ve teslim kaydı yazar. | — |
-| `DELETE` | `/api/vehicles/:id` | Araç kaydını ilişkili hasar ve servis kayıtlarıyla birlikte kalıcı olarak siler. | — |
-| `POST` | `/api/damages` | Araca yeni hasar kaydı ekler; araç `Musait` veya `Teslim Edildi` ise `Bakimda` statüsüne çeker. | `vehicle_id`, `part`, `description`, `severity`, `cost_estimate` |
-| `PUT` | `/api/damages/:id/repair` | İlgili hasar kaydını `Onarıldı` olarak işaretler ve onarım tarihini kaydeder. | — |
-| `POST` | `/api/services` | Araca yeni servis/bakım kaydı ekler; `Devam Ediyor` ise aracı `Bakimda` statüsüne çeker. | `vehicle_id`, `type`, `cost`, `details`, `technician`, `status` |
-| `PUT` | `/api/services/:id/complete` | Devam eden servis kaydını `Tamamlandı` durumuna geçirir. | — |
-
----
-
-## Arayüz Yetenekleri ve Operasyonel Kurallar
-
-### Önceliklendirme ve Tablo Davranışı
-- **Varsayılan Atölye Sıralaması:** Geciken araçlar en üstte, ardından teslim tarihi en yakın aktif araçlar (aynı tarihte ağır hasarlılar öncelikli), en altta ise teslime hazır araçlar listelenir.
-- **Sütun Sıralama:** Atölye (`Plaka`, `Araç`, `Müşteri`, `Durum`, `Atölyede`, `Teslim tarihi`), Müşteriler (`Müşteri`, `Araç sayısı`) ve Servis geçmişi (`Plaka`, `Müşteri`, `Tutar`, `Teslim tarihi`) tablolarında başlığa tıklayarak artan/azalan sıralama yapılabilir.
-- **Sayfalama:** Tüm tablolarda sayfa başına 15 kayıt gösterilir. Arama metni, durum filtresi veya sıralama değiştiğinde sayfa numarası otomatik olarak 1'e sıfırlanır.
-- **Türkçe Biçimlendirme:** Tarihler ISO veriden `"1 Ara 2026"` biçiminde üretilir; para tutarları `tr-TR` binlik ayraç ve `₺` sembolüyle (`14.500 ₺`) hizalanır; sayısal sütunlarda `font-variant-numeric: tabular-nums` uygulanır.
-
-### Tasarım Belirteçleri (CSS Değişkenleri)
-
-| Değişken | Değer | Kullanım |
+| Metot | Uç Nokta | Açıklama |
 | :--- | :--- | :--- |
-| `--bg` | `#FCFCFD` | Ana sayfa zemini |
-| `--surface` | `#FFFFFF` | Üst menü, tablo ve modal yüzeyi |
-| `--border` | `#E3E5E8` | İnce 1px tablo ve bileşen ayrımı |
-| `--text` | `#1A1D1F` | Birincil metin |
-| `--accent` | `#0F5C5C` | Kurumsal petrol yeşili vurgu (aktif sekme, birincil işlem, teslime hazır) |
-| `--danger` | `#B3261E` | Yalnızca geciken işler, ağır hasar ve silme işlemleri |
+| `POST` | `/api/track` | Takip koduyla müşteriye ait araçların filtrelenmiş servis durumunu ve maliyet özetini döndürür (dakikada 5 istek sınırı). |
+| `POST` | `/api/admin/login` | Kullanıcı adı ve şifreyi doğrular, imzalı oturum çerezi verir (IP başına 5 hatalı denemede 10 dk kilit). |
+| `POST` | `/api/admin/logout` | Oturum çerezini temizler. |
 
-### İş Emri Yazdırma
-Araç detay penceresindeki **İş Emri Yazdır** butonu, `#print-work-order` kapsayıcısına araç kimlik bilgilerini, hasar ve servis tablolarını, maliyet özetini ve servis/müşteri imza alanlarını yerleştirerek `window.print()` çağrısını tetikler. `@media print` kuralları üst menüyü, filtreleri, ana tabloyu ve modalları gizleyerek yalnızca temiz iş emri belgesini yazdırır.
+### Oturum Korumalı Yönetim Uç Noktaları (`/api/admin/*`)
+
+Giriş yapılmamış tüm istekler `HTTP 401` döner.
+
+| Metot | Uç Nokta | Açıklama |
+| :--- | :--- | :--- |
+| `GET` | `/api/admin/vehicles` | Tüm araçları hasar, servis, takip kodu ve SMS kayıtlarıyla birlikte döndürür. |
+| `POST` | `/api/admin/vehicles` | Yeni araç kabulü oluşturur; telefona göre mevcut takip kodunu bağlar veya yeni üretir. |
+| `PUT` | `/api/admin/vehicles/:id/dates` | Giriş ve tahmini teslim tarihlerini günceller. |
+| `PUT` | `/api/admin/vehicles/:id/status` | Araç durumunu günceller; bakım koruması ve otomatik hasar kapatma uygular. |
+| `POST` | `/api/admin/vehicles/:id/deliver` | `Musait` durumundaki aracı teslim eder, kaydı silmeden `Teslim Edildi` statüsüne taşır. |
+| `POST` | `/api/admin/vehicles/:id/sms` | Takip kodlu bilgilendirme mesajını `sms_log` tablosuna kaydeder (gerçek SMS göndermez). |
+| `DELETE` | `/api/admin/vehicles/:id` | Aracı ilişkili hasar, servis ve SMS kayıtlarıyla birlikte siler. |
+| `POST` | `/api/admin/damages` | Araca hasar kaydı ekler; araç `Musait` veya `Teslim Edildi` ise `Bakimda` yapar. |
+| `PUT` | `/api/admin/damages/:id/repair` | Hasar kaydını `Onarıldı` olarak işaretler. |
+| `POST` | `/api/admin/services` | Araca servis/bakım kaydı ekler; devam ediyorsa aracı `Bakimda` yapar. |
+| `PUT` | `/api/admin/services/:id/complete` | Devam eden servis kaydını `Tamamlandı` durumuna geçirir. |
 
 ---
 
-## Kurulum ve Çalıştırma
+## Yerel Kurulum ve Çalıştırma
 
 ### Gereksinimler
-- **Node.js `22.5.0` veya üzeri** (`node:sqlite` dahili modülü için gereklidir)
+- **Node.js `22.5.0` veya üzeri**
 - **npm**
 
-### Adımlar
+### Adımlar (PowerShell)
 
-1. Proje dizinine geçin ve bağımlılığı yükleyin:
-   ```bash
-   npm install
-   ```
+```powershell
+npm install
+$env:ADMIN_USER="admin"
+$env:ADMIN_PASSWORD="guclu-bir-sifre"
+$env:SESSION_SECRET="en-az-32-karakterlik-rastgele-gizli-anahtar"
+npm start
+```
 
-2. Sunucuyu başlatın:
-   ```bash
-   npm start
-   ```
+- **Müşteri sitesi:** `http://localhost:3001/`
+- **Yönetim paneli:** `http://localhost:3001/yonetim`
 
-3. Tarayıcıdan uygulamayı açın:
-   ```text
-   http://localhost:3001
-   ```
+---
 
-### İlk Çalıştırma ve Veritabanı Davranışı
-- Sunucu başlatıldığında `garage.db` mevcut değilse `vehicles`, `damages` ve `services` tabloları otomatik oluşturulur.
-- `vehicles` tablosu boşsa (`COUNT(*) = 0`), sistem 34 örnek araç, hasar ve servis kaydını güncel tarihlere göre dağıtarak otomatik olarak yükler.
-- Mevcut bir `garage.db` dosyası varsa mevcut veriler korunur; yalnızca `intake_date` veya `delivery_date` sütunları eksikse şema otomatik tamamlanır.
+## Render Dağıtımı ve Veri Kalıcılığı Notu
+
+- `garage.db` dosyası `.gitignore` içindedir ve Git deposunda tutulmaz.
+- Render ücretsiz web servislerinde dosya sistemi geçicidir (ephemeral); yeni dağıtım veya uyku sonrası konteyner yeniden başladığında yerel `garage.db` sıfırlanır.
+- Sunucu açılışında veritabanı boşsa 34 örnek araç, hasar, servis kaydı ve bunlara ait takip kodları otomatik olarak oluşturulduğu için demo ve sunum ortamı her yeniden başlatmada çalışır durumda açılır.
+- Gerçek üretim ortamında verilerin kalıcı olması için Render üzerinde **Persistent Disk** bağlayıp `DB_PATH` ortam değişkenini disk yoluna (örneğin `/var/data/garage.db`) yönlendirmeniz gerekir.
