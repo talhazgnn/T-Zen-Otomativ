@@ -227,10 +227,11 @@ button, input {
 
 .header-inner {
   display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding-top: 12px;
-  padding-bottom: 12px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  height: 58px;
+  gap: 12px;
 }
 
 .brand {
@@ -244,28 +245,89 @@ button, input {
 }
 
 .brand-logo {
-  height: 30px;
+  height: 28px;
   width: auto;
   flex-shrink: 0;
 }
 
-.site-nav {
-  display: flex;
-  flex-wrap: wrap;
+/* Mobil 3 çizgi menü butonu */
+.nav-toggle {
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  display: inline-flex;
+  flex-direction: column;
   align-items: center;
-  gap: 6px 16px;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: border-color 180ms var(--ease), background-color 180ms var(--ease);
+}
+
+.nav-toggle:hover {
+  background: var(--subtle);
+  border-color: var(--border-strong);
+}
+
+.nav-toggle span {
+  display: block;
+  width: 18px;
+  height: 1.8px;
+  background: var(--text);
+  border-radius: 1px;
+  transition: transform 200ms var(--ease), opacity 180ms ease;
+}
+
+.nav-toggle.is-open span:nth-child(1) {
+  transform: translateY(6.8px) rotate(45deg);
+}
+
+.nav-toggle.is-open span:nth-child(2) {
+  opacity: 0;
+}
+
+.nav-toggle.is-open span:nth-child(3) {
+  transform: translateY(-6.8px) rotate(-45deg);
+}
+
+/* Mobilde açılır menü çekmecesi */
+.site-nav {
+  display: none;
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  flex-direction: column;
+  align-items: stretch;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  padding: 8px 16px 14px;
+  z-index: 45;
+}
+
+.site-nav.is-open {
+  display: flex;
 }
 
 .site-nav a {
   position: relative;
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  min-height: 36px;
-  font-size: 14.5px;
+  min-height: 44px;
+  font-size: 15px;
   font-weight: 500;
   color: var(--text-muted);
   text-decoration: none;
+  border-bottom: 1px solid var(--border);
   transition: color 200ms var(--ease), background-color 200ms var(--ease), border-color 200ms var(--ease);
+}
+
+.site-nav a:last-child {
+  border-bottom: none;
 }
 
 .site-nav a:hover,
@@ -279,8 +341,18 @@ button, input {
 }
 
 .site-nav a.nav-cta {
+  margin-top: 10px;
+  justify-content: center;
+  min-height: 42px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
   color: var(--accent);
   font-weight: 600;
+}
+
+.site-nav a.nav-cta:hover {
+  background: var(--accent);
+  color: #ffffff;
 }
 
 .scroll-progress {
@@ -1182,31 +1254,6 @@ button, input {
     padding: 0 28px;
   }
 
-  .header-inner {
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-    height: 64px;
-    padding-top: 0;
-    padding-bottom: 0;
-  }
-
-  .site-nav {
-    gap: 22px;
-  }
-
-  .site-nav a.nav-cta {
-    height: 36px;
-    padding: 0 14px;
-    border: 1px solid var(--accent);
-    border-radius: var(--radius);
-  }
-
-  .site-nav a.nav-cta:hover {
-    background: var(--accent);
-    color: #ffffff;
-  }
-
   .section {
     padding: 58px 0;
   }
@@ -1297,6 +1344,46 @@ button, input {
   }
 }
 
+/* Tablet yatay ve masaüstü (>= 768px): klasik yatay üst menü */
+@media (min-width: 768px) {
+  .header-inner {
+    height: 64px;
+  }
+
+  .brand-logo {
+    height: 30px;
+  }
+
+  .nav-toggle {
+    display: none;
+  }
+
+  .site-nav {
+    display: flex;
+    position: static;
+    flex-direction: row;
+    align-items: center;
+    gap: 22px;
+    background: transparent;
+    border: none;
+    padding: 0;
+  }
+
+  .site-nav a {
+    display: inline-flex;
+    min-height: 36px;
+    font-size: 14.5px;
+    border-bottom: none;
+  }
+
+  .site-nav a.nav-cta {
+    margin-top: 0;
+    height: 36px;
+    min-height: 36px;
+    padding: 0 14px;
+  }
+}
+
 @media (min-width: 880px) {
   .intro-section {
     padding: 60px 0 56px;
@@ -1322,22 +1409,8 @@ button, input {
   }
 }
 
-/* Çok dar telefonlar (<= 400px) için tarih ve başlık rahatlığı */
+/* Çok dar telefonlar (<= 400px) için tarih rahatlığı */
 @media (max-width: 400px) {
-  .header-inner {
-    padding-top: 10px;
-    padding-bottom: 8px;
-    gap: 6px;
-  }
-
-  .site-nav {
-    gap: 2px 12px;
-  }
-
-  .site-nav a {
-    font-size: 14px;
-  }
-
   .vehicle-dates {
     grid-template-columns: 1fr;
     gap: 8px;

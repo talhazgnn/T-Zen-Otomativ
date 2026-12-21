@@ -1198,8 +1198,8 @@ button, input, select, textarea {
   }
 }
 
-/* Dikey tabletler (<= 900px) */
-@media (max-width: 900px) {
+/* Dikey tabletler (<= 900px dikey konum) */
+@media (max-width: 900px) and (orientation: portrait) {
   .topbar-inner {
     height: auto;
     flex-wrap: wrap;
@@ -1246,8 +1246,138 @@ button, input, select, textarea {
   }
 }
 
-/* Telefonlar (<= 720px): tablo satırları temiz mobil kartlara dönüşür */
-@media (max-width: 720px) {
+/* Yatay konumda telefonlar: masaüstü benzeri tek satır üst menü ve tablo görünümü */
+@media (max-width: 960px) and (orientation: landscape) {
+  .topbar-inner {
+    height: 46px;
+    padding: 0 14px;
+    gap: 12px;
+    flex-wrap: nowrap;
+  }
+
+  .topbar-left {
+    gap: 16px;
+  }
+
+  .brand {
+    font-size: 15px;
+    gap: 8px;
+  }
+
+  .brand-logo {
+    height: 24px;
+  }
+
+  .topnav {
+    gap: 14px;
+  }
+
+  .nav-link {
+    height: 46px;
+    font-size: 13.5px;
+  }
+
+  .topbar-right {
+    gap: 10px;
+  }
+
+  .topbar-right .btn {
+    height: 30px;
+    padding: 0 10px;
+    font-size: 13px;
+  }
+
+  .page {
+    padding: 10px 14px 16px;
+  }
+
+  .toolbar {
+    flex-wrap: nowrap;
+    gap: 10px;
+    padding-bottom: 8px;
+  }
+
+  .summary-line {
+    gap: 6px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+
+  .summary-item {
+    font-size: 13px;
+    white-space: nowrap;
+  }
+
+  .search-wrap {
+    width: 200px;
+    flex-shrink: 0;
+  }
+
+  .search-wrap input {
+    height: 30px;
+    font-size: 13px;
+  }
+
+  .table-workshop {
+    min-width: 680px;
+  }
+
+  .table-workshop th:nth-child(1) { width: 108px; }
+  .table-workshop th:nth-child(2) { width: 20%; }
+  .table-workshop th:nth-child(3) { width: 13%; }
+  .table-workshop th:nth-child(4) { width: auto; }
+  .table-workshop th:nth-child(5) { width: 104px; }
+  .table-workshop th:nth-child(6) { width: 66px; }
+  .table-workshop th:nth-child(7) { width: 132px; }
+  .table-workshop th:nth-child(8) { width: 84px; }
+
+  .data-table thead th,
+  .data-table td {
+    padding: 6px 5px;
+    font-size: 12.5px;
+  }
+
+  .plate-tag {
+    font-size: 11.5px;
+    padding: 1px 5px 1px 6px;
+  }
+
+  .data-table .action-col {
+    width: 84px;
+    padding: 0 8px 0 4px;
+  }
+
+  .btn-deliver {
+    height: 22px;
+    line-height: 20px;
+    padding: 0 7px;
+    font-size: 12px;
+  }
+
+  .modal-backdrop {
+    padding: 8px;
+  }
+
+  .modal-dialog {
+    max-height: 94dvh;
+  }
+
+  .modal-header,
+  .modal-footer {
+    padding: 10px 16px;
+  }
+
+  .modal-body {
+    padding: 14px 16px;
+  }
+
+  .modal-scroll {
+    max-height: calc(94dvh - 102px);
+  }
+}
+
+/* Dikey telefonlar: tablo satırları temiz mobil kartlara dönüşür */
+@media (max-width: 540px), (max-width: 720px) and (orientation: portrait) {
   .topbar-inner {
     padding: 10px 14px 0;
     gap: 0;

@@ -309,6 +309,42 @@ function initScrollProgressAndNav() {
   onScroll();
 }
 
+function initMobileNav() {
+  const toggleBtn = document.getElementById('nav-toggle');
+  const nav = document.getElementById('site-nav');
+  if (!toggleBtn || !nav) return;
+
+  function closeMenu() {
+    nav.classList.remove('is-open');
+    toggleBtn.classList.remove('is-open');
+    toggleBtn.setAttribute('aria-expanded', 'false');
+    toggleBtn.setAttribute('aria-label', 'Menüyü aç');
+  }
+
+  toggleBtn.addEventListener('click', () => {
+    const opening = !nav.classList.contains('is-open');
+    nav.classList.toggle('is-open', opening);
+    toggleBtn.classList.toggle('is-open', opening);
+    toggleBtn.setAttribute('aria-expanded', String(opening));
+    toggleBtn.setAttribute('aria-label', opening ? 'Menüyü kapat' : 'Menüyü aç');
+  });
+
+  nav.querySelectorAll('a').forEach(link => {
+    link.addEventListener('click', closeMenu);
+  });
+
+  document.addEventListener('click', (e) => {
+    if (!nav.classList.contains('is-open')) return;
+    if (!nav.contains(e.target) && !toggleBtn.contains(e.target)) {
+      closeMenu();
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeMenu();
+  });
+}
+
 document.addEventListener('DOMContentLoaded', () => {
   const form = document.getElementById('track-form');
   const input = document.getElementById('track-code-input');
@@ -316,6 +352,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const urlCode = (params.get('takip') || '').trim();
 
   initIntroSplash(Boolean(urlCode));
+  initMobileNav();
   initScrollReveal();
   initScrollProgressAndNav();
 
