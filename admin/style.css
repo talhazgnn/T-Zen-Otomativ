@@ -439,7 +439,8 @@ button, input, select, textarea {
   color: var(--text);
   line-height: 1.38;
   white-space: normal;
-  word-break: break-word;
+  word-break: normal;
+  overflow-wrap: break-word;
 }
 
 .work-muted {
@@ -1168,33 +1169,33 @@ button, input, select, textarea {
   }
 
   .table-workshop {
-    min-width: 760px;
+    min-width: 960px;
   }
 
-  .table-workshop th:nth-child(1) { width: 120px; }
-  .table-workshop th:nth-child(2) { width: 20%; }
-  .table-workshop th:nth-child(3) { width: 13%; }
+  .table-workshop th:nth-child(1) { width: 108px; }
+  .table-workshop th:nth-child(2) { width: 162px; }
+  .table-workshop th:nth-child(3) { width: 110px; }
   .table-workshop th:nth-child(4) { width: auto; }
-  .table-workshop th:nth-child(5) { width: 114px; }
-  .table-workshop th:nth-child(6) { width: 74px; }
-  .table-workshop th:nth-child(7) { width: 146px; }
-  .table-workshop th:nth-child(8) { width: 96px; }
+  .table-workshop th:nth-child(5) { width: 108px; }
+  .table-workshop th:nth-child(6) { width: 66px; }
+  .table-workshop th:nth-child(7) { width: 134px; }
+  .table-workshop th:nth-child(8) { width: 88px; }
 
   .data-table thead th,
   .data-table td {
     padding-left: 7px;
     padding-right: 7px;
-    font-size: 14px;
+    font-size: 13.5px;
   }
 
   .data-table .action-col {
-    width: 96px;
+    width: 88px;
     padding: 0 10px 0 6px;
   }
 
   .table-customers,
   .table-history {
-    min-width: 640px;
+    min-width: 680px;
   }
 }
 
@@ -1319,17 +1320,17 @@ button, input, select, textarea {
   }
 
   .table-workshop {
-    min-width: 680px;
+    min-width: 900px;
   }
 
-  .table-workshop th:nth-child(1) { width: 108px; }
-  .table-workshop th:nth-child(2) { width: 20%; }
-  .table-workshop th:nth-child(3) { width: 13%; }
+  .table-workshop th:nth-child(1) { width: 98px; }
+  .table-workshop th:nth-child(2) { width: 150px; }
+  .table-workshop th:nth-child(3) { width: 100px; }
   .table-workshop th:nth-child(4) { width: auto; }
-  .table-workshop th:nth-child(5) { width: 104px; }
-  .table-workshop th:nth-child(6) { width: 66px; }
-  .table-workshop th:nth-child(7) { width: 132px; }
-  .table-workshop th:nth-child(8) { width: 84px; }
+  .table-workshop th:nth-child(5) { width: 102px; }
+  .table-workshop th:nth-child(6) { width: 58px; }
+  .table-workshop th:nth-child(7) { width: 126px; }
+  .table-workshop th:nth-child(8) { width: 80px; }
 
   .data-table thead th,
   .data-table td {
@@ -1343,7 +1344,7 @@ button, input, select, textarea {
   }
 
   .data-table .action-col {
-    width: 84px;
+    width: 80px;
     padding: 0 8px 0 4px;
   }
 
@@ -1664,16 +1665,23 @@ button, input, select, textarea {
   }
 }
 
-/* ---------------- İŞ EMRİ YAZDIRMA KURALLARI ---------------- */
+/* ---------------- İŞ EMRİ YAZDIRMA KURALLARI (KURUMSAL A4 FORM) ---------------- */
 @media print {
   @page {
-    margin: 14mm;
+    size: A4 portrait;
+    margin: 12mm;
+  }
+
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
 
   html, body {
     background: #ffffff !important;
-    color: #111111 !important;
-    font-size: 12pt;
+    color: #1a1d1f !important;
+    font-size: 10pt;
+    line-height: 1.4;
   }
 
   /* Ekran arayüzünü tamamen gizle */
@@ -1684,138 +1692,365 @@ button, input, select, textarea {
     display: none !important;
   }
 
-  /* Sadece temiz iş emri özetini göster */
   .print-work-order {
     display: block !important;
+  }
+
+  .pwo-sheet {
+    width: 100%;
+    color: #1a1d1f;
+  }
+
+  .pwo-top-bar {
+    height: 4px;
+    background: #0f5c5c;
+    margin-bottom: 14px;
   }
 
   .pwo-header {
     display: flex;
     justify-content: space-between;
     align-items: flex-start;
+    gap: 16px;
     padding-bottom: 12px;
-    border-bottom: 2px solid #1a1d1f;
-    margin-bottom: 16px;
+    border-bottom: 1.5px solid #1a1d1f;
+    margin-bottom: 14px;
+  }
+
+  .pwo-brand-block {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .pwo-logo {
+    height: 42px;
+    width: auto;
+    object-fit: contain;
+    display: block;
   }
 
   .pwo-brand {
-    font-size: 18pt;
+    font-size: 15.5pt;
     font-weight: 700;
     color: #0f5c5c;
+    letter-spacing: 0.02em;
+    line-height: 1.15;
   }
 
-  .pwo-doc-title {
-    font-size: 12pt;
+  .pwo-brand-sub {
+    font-size: 9.5pt;
     font-weight: 600;
+    color: #1a1d1f;
     margin-top: 2px;
   }
 
-  .pwo-meta-right {
-    text-align: right;
-    font-size: 10pt;
-    color: #444444;
+  .pwo-brand-contact {
+    font-size: 8.2pt;
+    color: #5f666d;
+    margin-top: 3px;
+  }
+
+  .pwo-doc-box {
+    min-width: 195px;
+    border: 1px solid #d4d8de;
+    border-radius: 3px;
+    overflow: hidden;
+  }
+
+  .pwo-doc-badge {
+    background: #0f5c5c;
+    color: #ffffff;
+    font-size: 8.5pt;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-align: center;
+    padding: 4px 8px;
+  }
+
+  .pwo-doc-meta {
+    padding: 6px 9px;
+    font-size: 8.8pt;
     font-variant-numeric: tabular-nums;
   }
 
-  .pwo-grid {
+  .pwo-doc-meta > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 2px 0;
+  }
+
+  .pwo-doc-meta span {
+    color: #5f666d;
+  }
+
+  .pwo-doc-meta strong {
+    color: #1a1d1f;
+    font-weight: 600;
+  }
+
+  /* Müşteri ve araç bilgi kutuları */
+  .pwo-cards {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 10px 16px;
-    padding: 12px 0;
-    border-bottom: 1px solid #cccccc;
-    margin-bottom: 16px;
-    font-size: 10.5pt;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-bottom: 14px;
   }
 
-  .pwo-field span {
-    display: block;
-    font-size: 9pt;
-    color: #555555;
+  .pwo-card {
+    border: 1px solid #d4d8de;
+    border-radius: 3px;
+    overflow: hidden;
   }
 
-  .pwo-field strong {
-    display: block;
-    font-size: 11pt;
-    color: #111111;
-    margin-top: 2px;
+  .pwo-card-head {
+    background: #f4f5f7;
+    border-bottom: 1px solid #d4d8de;
+    padding: 5px 10px;
+    font-size: 8.5pt;
+    font-weight: 700;
+    color: #1a1d1f;
+    letter-spacing: 0.03em;
+  }
+
+  .pwo-kv-list {
+    padding: 6px 10px;
+  }
+
+  .pwo-kv {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+    padding: 3.5px 0;
+    border-bottom: 1px solid #eceef0;
+    font-size: 9.2pt;
+  }
+
+  .pwo-kv:last-child {
+    border-bottom: none;
+  }
+
+  .pwo-kv span {
+    color: #5f666d;
+    white-space: nowrap;
+  }
+
+  .pwo-kv strong {
+    color: #1a1d1f;
+    font-weight: 600;
+    text-align: right;
+  }
+
+  .pwo-mono {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pwo-plate {
+    display: inline-block;
+    padding: 1px 6px;
+    background: #f4f5f7;
+    border: 1px solid #c5cbd3;
+    border-left: 3px solid #1c4e9c;
+    border-radius: 2px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 9.5pt;
+    font-weight: 700;
+  }
+
+  /* Tablo bölümleri */
+  .pwo-section {
+    margin-bottom: 14px;
   }
 
   .pwo-section-title {
-    font-size: 11.5pt;
+    font-size: 10pt;
     font-weight: 700;
-    margin: 14px 0 6px;
-    padding-bottom: 4px;
-    border-bottom: 1px solid #cccccc;
+    color: #0f5c5c;
+    margin-bottom: 5px;
   }
 
   .pwo-table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 10pt;
-    margin-bottom: 12px;
-  }
-
-  .pwo-table th,
-  .pwo-table td {
-    padding: 6px 8px;
-    border-bottom: 1px solid #dddddd;
-    text-align: left;
-    vertical-align: top;
+    font-size: 9pt;
+    border: 1px solid #d4d8de;
   }
 
   .pwo-table th {
+    background: #f4f5f7;
+    color: #1a1d1f;
     font-weight: 600;
-    color: #333333;
+    padding: 6px 8px;
+    border-bottom: 1px solid #d4d8de;
+    text-align: left;
+  }
+
+  .pwo-table td {
+    padding: 6px 8px;
+    border-bottom: 1px solid #e6e8eb;
+    vertical-align: top;
+  }
+
+  .pwo-table tbody tr:last-child td {
+    border-bottom: none;
+  }
+
+  .pwo-idx {
+    text-align: center;
+    color: #5f666d;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pwo-date {
+    white-space: nowrap;
+    color: #444950;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pwo-item-title {
+    font-weight: 600;
+    color: #1a1d1f;
+  }
+
+  .pwo-item-desc {
+    font-size: 8.3pt;
+    color: #5f666d;
+    margin-top: 2px;
+  }
+
+  .pwo-empty {
+    color: #5f666d;
+    text-align: center;
+    padding: 10px !important;
   }
 
   .pwo-table .pwo-num {
     text-align: right;
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
+    font-weight: 600;
+  }
+
+  /* Alt notlar + Maliyet özeti */
+  .pwo-bottom-grid {
+    display: grid;
+    grid-template-columns: 1.25fr 0.95fr;
+    gap: 14px;
+    align-items: start;
+    margin-top: 10px;
+    page-break-inside: avoid;
+  }
+
+  .pwo-terms {
+    border: 1px solid #d4d8de;
+    border-radius: 3px;
+    padding: 9px 11px;
+    background: #fcfcfd;
+    font-size: 8.4pt;
+    color: #4a5057;
+    line-height: 1.45;
+  }
+
+  .pwo-terms-title {
+    font-size: 8.8pt;
+    font-weight: 700;
+    color: #1a1d1f;
+    margin-bottom: 4px;
+  }
+
+  .pwo-track-ref {
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top: 1px solid #e3e5e8;
+    font-size: 8.5pt;
+    color: #1a1d1f;
   }
 
   .pwo-costs {
-    width: 280px;
-    margin-left: auto;
-    margin-top: 14px;
-    border-top: 1px solid #1a1d1f;
-    padding-top: 8px;
-    font-size: 10.5pt;
+    border: 1px solid #d4d8de;
+    border-radius: 3px;
+    overflow: hidden;
+    font-size: 9.2pt;
+  }
+
+  .pwo-costs-head {
+    background: #f4f5f7;
+    border-bottom: 1px solid #d4d8de;
+    padding: 5px 10px;
+    font-size: 8.5pt;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    color: #1a1d1f;
   }
 
   .pwo-cost-line {
     display: flex;
     justify-content: space-between;
-    padding: 3px 0;
+    padding: 5px 10px;
+    border-bottom: 1px solid #eceef0;
     font-variant-numeric: tabular-nums;
   }
 
   .pwo-cost-grand {
+    background: #0f5c5c;
+    color: #ffffff;
     font-weight: 700;
-    font-size: 11.5pt;
-    border-top: 1px solid #cccccc;
-    margin-top: 4px;
-    padding-top: 6px;
+    font-size: 10.2pt;
+    border-bottom: none;
+    padding: 7px 10px;
   }
 
   .pwo-cost-note {
-    font-size: 9pt;
-    color: #555555;
-    margin-top: 4px;
+    padding: 5px 10px;
+    font-size: 7.8pt;
+    color: #5f666d;
+    background: #fcfcfd;
   }
 
+  /* İmza kutuları */
   .pwo-signatures {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 48px;
-    margin-top: 42px;
-    font-size: 10pt;
+    gap: 18px;
+    margin-top: 20px;
+    page-break-inside: avoid;
   }
 
-  .pwo-sig-box {
-    border-top: 1px solid #666666;
-    padding-top: 6px;
+  .pwo-sig-card {
+    border: 1px solid #d4d8de;
+    border-radius: 3px;
+    padding: 8px 12px;
     text-align: center;
-    color: #333333;
+  }
+
+  .pwo-sig-label {
+    font-size: 8.2pt;
+    font-weight: 700;
+    color: #5f666d;
+    letter-spacing: 0.03em;
+  }
+
+  .pwo-sig-space {
+    height: 44px;
+  }
+
+  .pwo-sig-foot {
+    border-top: 1px solid #c5cbd3;
+    padding-top: 5px;
+    font-size: 8.6pt;
+    color: #1a1d1f;
+  }
+
+  .pwo-footer {
+    margin-top: 14px;
+    padding-top: 6px;
+    border-top: 1px solid #d4d8de;
+    display: flex;
+    justify-content: space-between;
+    font-size: 8pt;
+    color: #5f666d;
+    font-variant-numeric: tabular-nums;
   }
 }
