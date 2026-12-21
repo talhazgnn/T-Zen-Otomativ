@@ -1238,15 +1238,15 @@ button, input {
 .footer-nav {
   display: grid;
   grid-template-columns: repeat(3, max-content);
-  justify-content: space-between;
+  justify-content: start;
   align-items: start;
-  gap: 12px;
+  gap: 18px;
 }
 
 .footer-col {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
 
 .footer-nav a {
