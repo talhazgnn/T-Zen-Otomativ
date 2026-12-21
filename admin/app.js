@@ -983,7 +983,7 @@ function closeDetailModal() {
   selectedVehicleId = null;
 }
 
-// ---------------- İŞ EMRİ YAZDIRMA (KURUMSAL A4 FORM, HARİCİ KÜTÜPHANESİZ) ----------------
+// ---------------- İŞ EMRİ YAZDIRMA (RESMİ SERVİS FORMU, HARİCİ KÜTÜPHANESİZ) ----------------
 function printWorkOrder() {
   const vehicle = allVehicles.find(v => v.id === selectedVehicleId);
   if (!vehicle) return;
@@ -995,18 +995,18 @@ function printWorkOrder() {
   const damages = [...(vehicle.damages || [])].sort((a, b) => (parseDateTs(b.reported_date) - parseDateTs(a.reported_date)) || (b.id - a.id));
   const services = [...(vehicle.services || [])].sort((a, b) => (parseDateTs(b.date) - parseDateTs(a.date)) || (b.id - a.id));
   const docYear = new Date().getFullYear();
-  const orderCode = `TZN-${docYear}-${String(vehicle.id).padStart(4, '0')}`;
+  const orderCode = `IE-${docYear}-${String(vehicle.id).padStart(4, '0')}`;
   const trackingCode = vehicle.tracking_code || '—';
   const deliveryTitle = vehicle.status === 'Teslim Edildi' ? 'Teslim Tarihi' : 'Tahmini Teslim';
 
   const damagesRows = damages.length === 0
-    ? '<tr><td colspan="5" class="pwo-empty">Kayıtlı hasar tespiti bulunmuyor.</td></tr>'
+    ? '<tr><td colspan="5" class="pwo-empty">Kayıtlı hasar tespiti bulunmamaktadır.</td></tr>'
     : damages.map((d, idx) => `
         <tr>
-          <td class="pwo-idx">${idx + 1}</td>
+          <td class="pwo-center pwo-mono">${idx + 1}</td>
           <td>
-            <div class="pwo-item-title">${escapeHtml(d.part)}</div>
-            ${d.description ? `<div class="pwo-item-desc">${escapeHtml(d.description)}</div>` : ''}
+            <div class="pwo-cell-main">${escapeHtml(d.part)}</div>
+            ${d.description ? `<div class="pwo-cell-sub">${escapeHtml(d.description)}</div>` : ''}
           </td>
           <td>${escapeHtml(d.severity)}</td>
           <td>${escapeHtml(d.status)}</td>
@@ -1015,13 +1015,13 @@ function printWorkOrder() {
       `).join('');
 
   const servicesRows = services.length === 0
-    ? '<tr><td colspan="5" class="pwo-empty">Kayıtlı servis işlemi bulunmuyor.</td></tr>'
+    ? '<tr><td colspan="5" class="pwo-empty">Kayıtlı servis işlemi bulunmamaktadır.</td></tr>'
     : services.map(s => `
         <tr>
           <td class="pwo-date">${escapeHtml(formatShortDate(s.date, true))}</td>
           <td>
-            <div class="pwo-item-title">${escapeHtml(s.type)}</div>
-            ${s.details ? `<div class="pwo-item-desc">${escapeHtml(s.details)}</div>` : ''}
+            <div class="pwo-cell-main">${escapeHtml(s.type)}</div>
+            ${s.details ? `<div class="pwo-cell-sub">${escapeHtml(s.details)}</div>` : ''}
           </td>
           <td>${escapeHtml(s.technician || 'Atölye')}</td>
           <td>${escapeHtml(s.status)}</td>
@@ -1031,77 +1031,88 @@ function printWorkOrder() {
 
   printArea.innerHTML = `
     <div class="pwo-sheet">
-      <div class="pwo-top-bar"></div>
-
-      <div class="pwo-header">
-        <div class="pwo-brand-block">
+      <header class="pwo-letterhead">
+        <div class="pwo-company">
           <img src="/logo.png" alt="Tüzen Otomotiv" class="pwo-logo">
-          <div>
-            <div class="pwo-brand">TÜZEN OTOMOTİV</div>
-            <div class="pwo-brand-sub">Oto Servis, Mekanik, Kaporta ve Ekspertiz Merkezi</div>
-            <div class="pwo-brand-contact">Atatürk Oto Sanayi Sitesi, 2. Kısım 14. Sok. No: 28, Maslak / İstanbul &nbsp;|&nbsp; Tel: 0 555 555 55 55</div>
+          <div class="pwo-company-info">
+            <div class="pwo-company-name">TÜZEN OTOMOTİV</div>
+            <div class="pwo-company-line">Oto Servis, Mekanik, Kaporta ve Ekspertiz</div>
+            <div class="pwo-company-addr">Atatürk Oto Sanayi Sitesi, 2. Kısım 14. Sok. No: 28, Maslak / İstanbul — Tel: 0 555 555 55 55</div>
           </div>
         </div>
 
-        <div class="pwo-doc-box">
-          <div class="pwo-doc-badge">SERVİS İŞ EMRİ FORMU</div>
-          <div class="pwo-doc-meta">
-            <div><span>İş Emri No</span><strong>${escapeHtml(orderCode)}</strong></div>
-            <div><span>Belge Tarihi</span><strong>${escapeHtml(formatShortDate(getTodayIso(), true))}</strong></div>
-            <div><span>Araç Durumu</span><strong>${escapeHtml(getStatusLabel(vehicle.status))}</strong></div>
-          </div>
-        </div>
-      </div>
+        <table class="pwo-stamp">
+          <thead>
+            <tr><th colspan="2">SERVİS İŞ EMRİ</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>İş Emri No</td><td class="pwo-mono"><strong>${escapeHtml(orderCode)}</strong></td></tr>
+            <tr><td>Düzenleme</td><td class="pwo-mono">${escapeHtml(formatShortDate(getTodayIso(), true))}</td></tr>
+            <tr><td>Durum</td><td>${escapeHtml(getStatusLabel(vehicle.status))}</td></tr>
+          </tbody>
+        </table>
+      </header>
 
-      <div class="pwo-cards">
-        <div class="pwo-card">
-          <div class="pwo-card-head">MÜŞTERİ VE KABUL BİLGİLERİ</div>
-          <div class="pwo-kv-list">
-            <div class="pwo-kv"><span>Müşteri Adı</span><strong>${escapeHtml(vehicle.customer)}</strong></div>
-            <div class="pwo-kv"><span>Telefon</span><strong class="pwo-mono">${escapeHtml(vehicle.phone)}</strong></div>
-            <div class="pwo-kv"><span>Servis Giriş Tarihi</span><strong class="pwo-mono">${escapeHtml(formatShortDate(vehicle.intake_date || vehicle.created_at, true))}</strong></div>
-            <div class="pwo-kv"><span>${escapeHtml(deliveryTitle)}</span><strong class="pwo-mono">${escapeHtml(formatShortDate(vehicle.delivery_date, true))}</strong></div>
-            <div class="pwo-kv"><span>Müşteri Takip Kodu</span><strong class="pwo-mono">${escapeHtml(trackingCode)}</strong></div>
-          </div>
-        </div>
+      <table class="pwo-matrix">
+        <tbody>
+          <tr>
+            <th>Müşteri Adı</th>
+            <td><strong>${escapeHtml(vehicle.customer)}</strong></td>
+            <th>Plaka</th>
+            <td class="pwo-mono"><strong>${escapeHtml(vehicle.plate)}</strong></td>
+          </tr>
+          <tr>
+            <th>Telefon</th>
+            <td class="pwo-mono">${escapeHtml(vehicle.phone)}</td>
+            <th>Marka / Model</th>
+            <td>${escapeHtml(vehicle.brand)} ${escapeHtml(vehicle.model)}</td>
+          </tr>
+          <tr>
+            <th>Giriş Tarihi</th>
+            <td class="pwo-mono">${escapeHtml(formatShortDate(vehicle.intake_date || vehicle.created_at, true))}</td>
+            <th>Model Yılı / Km</th>
+            <td class="pwo-mono">${escapeHtml(vehicle.year)} / ${escapeHtml(vehicle.mileage)}</td>
+          </tr>
+          <tr>
+            <th>${escapeHtml(deliveryTitle)}</th>
+            <td class="pwo-mono">${escapeHtml(formatShortDate(vehicle.delivery_date, true))}</td>
+            <th>Yakıt / Şanzıman</th>
+            <td>${escapeHtml(vehicle.fuel_type)} / ${escapeHtml(vehicle.transmission)}</td>
+          </tr>
+          <tr>
+            <th>Müşteri Takip No</th>
+            <td class="pwo-mono"><strong>${escapeHtml(trackingCode)}</strong></td>
+            <th>Şasi No (VIN)</th>
+            <td class="pwo-mono">${escapeHtml(vehicle.vin)}</td>
+          </tr>
+        </tbody>
+      </table>
 
-        <div class="pwo-card">
-          <div class="pwo-card-head">ARAÇ KİMLİK BİLGİLERİ</div>
-          <div class="pwo-kv-list">
-            <div class="pwo-kv"><span>Plaka</span><strong><span class="pwo-plate">${escapeHtml(vehicle.plate)}</span></strong></div>
-            <div class="pwo-kv"><span>Marka / Model</span><strong>${escapeHtml(vehicle.brand)} ${escapeHtml(vehicle.model)}</strong></div>
-            <div class="pwo-kv"><span>Model Yılı / Km</span><strong class="pwo-mono">${escapeHtml(vehicle.year)} &nbsp;/&nbsp; ${escapeHtml(vehicle.mileage)}</strong></div>
-            <div class="pwo-kv"><span>Yakıt / Şanzıman</span><strong>${escapeHtml(vehicle.fuel_type)} / ${escapeHtml(vehicle.transmission)}</strong></div>
-            <div class="pwo-kv"><span>Şasi No (VIN)</span><strong class="pwo-mono">${escapeHtml(vehicle.vin)}</strong></div>
-          </div>
-        </div>
-      </div>
-
-      <div class="pwo-section">
-        <div class="pwo-section-title">1. Hasar ve Ekspertiz Tespitleri</div>
+      <div class="pwo-block">
+        <div class="pwo-block-title">HASAR VE EKSPERTİZ TESPİTLERİ</div>
         <table class="pwo-table">
           <thead>
             <tr>
-              <th style="width: 30px;">#</th>
-              <th>Hasarlı Bölge ve Tespit Açıklaması</th>
-              <th style="width: 72px;">Derece</th>
-              <th style="width: 82px;">Durum</th>
-              <th class="pwo-num" style="width: 100px;">Tahmini Tutar</th>
+              <th class="pwo-center" style="width: 28px;">No</th>
+              <th>Bölge ve Tespit Açıklaması</th>
+              <th style="width: 68px;">Derece</th>
+              <th style="width: 78px;">Durum</th>
+              <th class="pwo-num" style="width: 96px;">Tahmini Tutar</th>
             </tr>
           </thead>
           <tbody>${damagesRows}</tbody>
         </table>
       </div>
 
-      <div class="pwo-section">
-        <div class="pwo-section-title">2. Uygulanan Servis ve Bakım İşlemleri</div>
+      <div class="pwo-block">
+        <div class="pwo-block-title">SERVİS VE BAKIM İŞLEMLERİ</div>
         <table class="pwo-table">
           <thead>
             <tr>
-              <th style="width: 84px;">Tarih</th>
-              <th>İşlem Kalemi ve Atölye Notları</th>
-              <th style="width: 104px;">Sorumlu</th>
-              <th style="width: 88px;">Durum</th>
+              <th style="width: 78px;">Tarih</th>
+              <th>Yapılan İşlem ve Atölye Notu</th>
+              <th style="width: 98px;">Teknisyen</th>
+              <th style="width: 82px;">Durum</th>
               <th class="pwo-num" style="width: 96px;">Tutar</th>
             </tr>
           </thead>
@@ -1109,43 +1120,57 @@ function printWorkOrder() {
         </table>
       </div>
 
-      <div class="pwo-bottom-grid">
-        <div class="pwo-terms">
-          <div class="pwo-terms-title">Teslim ve Bilgilendirme Notu</div>
+      <div class="pwo-summary-row">
+        <div class="pwo-notes">
+          <div class="pwo-notes-title">Teslim ve Onay Beyanı</div>
           <p>
-            Bu iş emrinde belirtilen bakım, parça ve onarım işlemleri servis kayıtlarına uygun olarak
-            yürütülmüştür. Araç teslim öncesi son kontrol aşamasından geçirilir. Müşteri, aracın mevcut
-            durumunu ve yapılan işlemlerin özetini inceleyerek teslim aldığını beyan eder.
+            İşbu iş emrinde belirtilen kontrol, bakım ve onarım işlemleri servis kayıtlarına göre
+            uygulanmıştır. Müşteri onayı olmaksızın ilave parça veya işçilik yapılmaz. Araç teslim
+            alınırken yapılan işlemlerin özeti kontrol edilerek imza karşılığı teslim edilir.
           </p>
-          ${vehicle.tracking_code ? `<div class="pwo-track-ref">Çevrimiçi araç takip kodu: <strong>${escapeHtml(vehicle.tracking_code)}</strong></div>` : ''}
         </div>
 
-        <div class="pwo-costs">
-          <div class="pwo-costs-head">MALİYET ÖZETİ</div>
-          <div class="pwo-cost-line"><span>Hasar Toplamı</span><strong>${escapeHtml(formatMoneyZero(costs.damageTotal))}</strong></div>
-          <div class="pwo-cost-line"><span>Bakım Toplamı</span><strong>${escapeHtml(formatMoneyZero(costs.serviceTotal))}</strong></div>
-          <div class="pwo-cost-line pwo-cost-grand"><span>GENEL TOPLAM</span><span>${escapeHtml(formatMoneyZero(costs.grandTotal))}</span></div>
-          ${costs.hasOverlap ? '<div class="pwo-cost-note">* Hasar tahmini ile eşleşen bakım kalemleri genel toplamda çift sayılmamıştır.</div>' : ''}
+        <table class="pwo-totals">
+          <tbody>
+            <tr>
+              <td>Hasar Toplamı</td>
+              <td class="pwo-num">${escapeHtml(formatMoneyZero(costs.damageTotal))}</td>
+            </tr>
+            <tr>
+              <td>Bakım Toplamı</td>
+              <td class="pwo-num">${escapeHtml(formatMoneyZero(costs.serviceTotal))}</td>
+            </tr>
+            <tr class="pwo-grand-row">
+              <td>Genel Toplam</td>
+              <td class="pwo-num">${escapeHtml(formatMoneyZero(costs.grandTotal))}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      ${costs.hasOverlap ? '<div class="pwo-overlap-note">* Hasar tahmini ile eşleşen bakım kalemleri genel toplamda tek kez hesaplanmıştır.</div>' : ''}
+
+      <div class="pwo-sign-grid">
+        <div class="pwo-sign-col">
+          <div class="pwo-sign-title">Servis Danışmanı</div>
+          <div class="pwo-sign-line"></div>
+          <div class="pwo-sign-sub">Ad Soyad / İmza</div>
+        </div>
+        <div class="pwo-sign-col">
+          <div class="pwo-sign-title">Atölye Kontrol</div>
+          <div class="pwo-sign-line"></div>
+          <div class="pwo-sign-sub">Ad Soyad / İmza</div>
+        </div>
+        <div class="pwo-sign-col">
+          <div class="pwo-sign-title">Müşteri / Teslim Alan</div>
+          <div class="pwo-sign-line"></div>
+          <div class="pwo-sign-sub">${escapeHtml(vehicle.customer)}</div>
         </div>
       </div>
 
-      <div class="pwo-signatures">
-        <div class="pwo-sig-card">
-          <div class="pwo-sig-label">SERVİS YETKİLİSİ / ATÖLYE ŞEFİ</div>
-          <div class="pwo-sig-space"></div>
-          <div class="pwo-sig-foot">Ad Soyad / İmza / Kaşe</div>
-        </div>
-        <div class="pwo-sig-card">
-          <div class="pwo-sig-label">ARAÇ SAHİBİ / TESLİM ALAN</div>
-          <div class="pwo-sig-space"></div>
-          <div class="pwo-sig-foot">${escapeHtml(vehicle.customer)} — İmza</div>
-        </div>
-      </div>
-
-      <div class="pwo-footer">
-        <span>Tüzen Otomotiv — Resmi Servis İş Emri Çıktısı</span>
-        <span>${escapeHtml(orderCode)}</span>
-      </div>
+      <footer class="pwo-doc-footer">
+        <span>Tüzen Otomotiv</span>
+        <span class="pwo-mono">${escapeHtml(orderCode)}</span>
+      </footer>
     </div>
   `;
 
