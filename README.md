@@ -58,8 +58,10 @@ flowchart LR
 ├── server.js                  # Express sunucusu, güvenlik/oturum, SQLite şema/seed ve REST API
 ├── package.json               # Bağımlılık (express) ve başlatma betiği
 ├── package-lock.json          # Kilitli bağımlılık ağacı
-├── .gitignore                 # node_modules, .env ve garage.db hariç tutma kuralları
+├── .gitignore                 # node_modules, .env ve kök /garage.db hariç tutma kuralları
 ├── README.md                  # Teknik dokümantasyon
+├── veritabani/
+│   └── garage.db              # İnceleme amaçlı örnek SQLite veritabanı (5 tablo ve kayıtlar)
 ├── admin/                     # express.static ile SERVİS EDİLMEZ; sadece oturumlu /yonetim altından sunulur
 │   ├── login.html             # Sade yönetim giriş ekranı (/yonetim/giris)
 │   ├── index.html             # Yönetim paneli (Atölye, Müşteriler, Servis geçmişi, Modallar, İş Emri)
